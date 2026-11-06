@@ -11,6 +11,7 @@ import { STUDY_META, studyText } from './study-model';
 import { HTML_LANG, LOCALE_NAME, LOCALES, localePath, splitPath, STORAGE_KEY, type Locale } from './i18n/locales';
 import { MESSAGES } from './i18n/messages';
 import { I18nProvider, Rich } from './i18n/react';
+import { countVisit } from './visit';
 
 type Route =
   | { view: 'entry' }
@@ -94,6 +95,10 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = HTML_LANG[locale];
   }, [locale]);
+
+  useEffect(() => {
+    countVisit(locale);
+  }, [routeKey]);
 
   /** Navigates within the current language: the views pass unprefixed paths. */
   const go = (path: string) => {

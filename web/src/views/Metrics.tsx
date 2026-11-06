@@ -95,6 +95,60 @@ export function Metrics() {
         </div>
       </section>
 
+      {data.visits && (
+        <section className="section">
+          <h2>Visits</h2>
+          <p className="notice">
+            Page views counted by the page itself: no cookie, no address, the view and not the host. {data.visits.total.toLocaleString('en-US')} in thirty days, {(data.visits.days.at(-1)?.visits ?? 0).toLocaleString('en-US')} today; bars are visits per day.
+          </p>
+          <div className="counts">
+            <Count label="Visits, 30 days" value={data.visits.total} testId="metric-visits" />
+            <Count label="Visits today" value={data.visits.days.at(-1)?.visits ?? 0} />
+            <Count label="Scans per 100 visits" value={share(data.totals.scans, data.visits.total)} />
+            <Count label="Desktop / mobile" value={`${data.visits.devices.desktop.toLocaleString('en-US')} / ${data.visits.devices.mobile.toLocaleString('en-US')}`} testId="visit-devices" />
+          </div>
+          <div className="trend visits" role="img" aria-label="Visits per day, last 30 days">
+            {data.visits.days.map((d) => (
+              <div key={d.date} className="day" data-testid="visit-day" title={`${d.date}: ${d.visits} visits`}>
+                <div className="seg" style={{ height: `${(d.visits / Math.max(1, ...data.visits!.days.map((x) => x.visits))) * 100}%`, background: 'var(--accent)' }} />
+              </div>
+            ))}
+          </div>
+          <div className="cards">
+            <Panel>
+              <h3>Pages</h3>
+              <ul>
+                {data.visits.pages.map((p) => (
+                  <li key={p.page} data-testid="visit-page">
+                    {p.page}: {p.visits}
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+            <Panel>
+              <h3>Referrers</h3>
+              <ul>
+                {data.visits.referrers.map((r) => (
+                  <li key={r.source} data-testid="visit-source">
+                    {r.source}: {r.visits}
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+            <Panel>
+              <h3>Campaigns (utm_source)</h3>
+              <ul>
+                {data.visits.sources.map((s) => (
+                  <li key={s.source}>
+                    {s.source}: {s.visits}
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          </div>
+        </section>
+      )}
+
       <section className="section">
         <h2>Hosts tested</h2>
         <HostsTable hosts={data.hosts} generatedAt={data.generatedAt} />

@@ -35,6 +35,15 @@ export const SCAN_FIXTURES: Record<string, ScanFixture> = {
 export const FIXTURE_NAMES = Object.keys(SCAN_FIXTURES);
 
 /** The metrics the private view shows, generated deterministically for 30 days. */
+export interface VisitSummary {
+  total: number;
+  days: { date: string; visits: number }[];
+  pages: { page: string; visits: number }[];
+  referrers: { source: string; visits: number }[];
+  sources: { source: string; visits: number }[];
+  devices: { desktop: number; mobile: number };
+}
+
 export interface MetricsData {
   generatedAt: string;
   totals: { scans: number; hosts: number; cacheHits: number; sharedOpens: number; pdfDownloads: number; failures: number; medianScore?: number; countries?: number; subscriptions?: number };
@@ -43,6 +52,8 @@ export interface MetricsData {
   referrers: { source: string; count: number }[];
   countries: { country: string; count: number }[];
   signals: { label: string; detail: string }[];
+  /** Page views over the window: per day, by page, by source and by device. Absent from the oldest metrics answers. */
+  visits?: VisitSummary;
   hosts: HostRow[];
   studies: StudyRow[];
   /** Emails left in the Download dialog for the quarterly report, newest first. Nothing is sent yet. */
@@ -116,10 +127,37 @@ export function demoMetrics(now = new Date('2026-10-18T12:00:00Z'), hostCount = 
     (t, d) => ({ ...t, scans: t.scans + d.scans, hosts: t.hosts + d.hosts, cacheHits: t.cacheHits + Math.round(d.scans * 0.3), sharedOpens: t.sharedOpens + Math.round(d.scans * 0.18), pdfDownloads: t.pdfDownloads + Math.round(d.scans * 0.07), failures: t.failures + d.failures }),
     { scans: 0, hosts: 0, cacheHits: 0, sharedOpens: 0, pdfDownloads: 0, failures: 0, medianScore: 71, countries: 14, subscriptions: 2 } as MetricsData['totals'],
   );
+  const visitDays = days.map((d) => ({ date: d.date, visits: Math.round(d.scans * (2.2 + rand() * 0.8)) }));
+  const visitTotal = visitDays.reduce((t, d) => t + d.visits, 0);
+  const visits: VisitSummary = {
+    total: visitTotal,
+    days: visitDays,
+    pages: [
+      { page: 'Home', visits: Math.round(visitTotal * 0.46) },
+      { page: 'Scan', visits: Math.round(visitTotal * 0.31) },
+      { page: 'Shared report', visits: Math.round(visitTotal * 0.11) },
+      { page: 'Studies', visits: Math.round(visitTotal * 0.05) },
+      { page: 'Home (es)', visits: Math.round(visitTotal * 0.04) },
+      { page: 'API', visits: Math.round(visitTotal * 0.03) },
+    ],
+    referrers: [
+      { source: 'Direct', visits: Math.round(visitTotal * 0.52) },
+      { source: 'linkedin.com', visits: Math.round(visitTotal * 0.22) },
+      { source: 'news.ycombinator.com', visits: Math.round(visitTotal * 0.14) },
+      { source: 'github.com', visits: Math.round(visitTotal * 0.12) },
+    ],
+    sources: [
+      { source: '(none)', visits: Math.round(visitTotal * 0.78) },
+      { source: 'newsletter', visits: Math.round(visitTotal * 0.14) },
+      { source: 'linkedin', visits: Math.round(visitTotal * 0.08) },
+    ],
+    devices: { desktop: Math.round(visitTotal * 0.71), mobile: visitTotal - Math.round(visitTotal * 0.71) },
+  };
   return {
     generatedAt: now.toISOString(),
     totals,
     days,
+    visits,
     failures: [
       { reason: 'Host does not resolve', count: Math.round(totals.failures * 0.46) },
       { reason: 'Connection timed out', count: Math.round(totals.failures * 0.27) },

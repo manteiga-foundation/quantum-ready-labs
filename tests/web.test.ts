@@ -99,9 +99,11 @@ describe('view 2: the live report', () => {
     await see(page.getByTestId('next-step'), /Retire RSA key transport/);
     await see(page.getByRole('heading', { name: 'Recommendations' }));
     await see(page.getByRole('heading', { name: 'Technical details' }));
+    // The chain arrives with the result, one tick after the 'done' that showed the button.
+    await see(page.getByRole('button', { name: 'Download report' }));
+    await page.getByTestId('chain-link').first().waitFor({ state: 'attached' });
     expect(await page.getByTestId('probe-row').count()).toBe(14);
     expect(await page.getByTestId('chain-link').count()).toBe(4);
-    await see(page.getByRole('button', { name: 'Download report' }));
     // The PDF is prepared while the dialog is open, with a visible progress state (the renderer can
     // take seconds when cold); the download itself is a blob, so the tab never navigates away.
     await page.route('**/api/report/*.pdf', async (route) => {
@@ -192,6 +194,47 @@ describe('view 3: the private metrics view', () => {
     await see(sub, /\d{4}-\d{2}-\d{2}/);
     expect(errors).toEqual([]);
     await page.context().close();
+  });
+
+  test('visits: a section of visits per day with pages, sources and devices, from the same emulated data', async () => {
+    const { page, errors } = await open('/metrics?demo=1');
+    await see(page.getByRole('heading', { name: 'Visits' }));
+    await see(page.getByTestId('metric-visits'), /\d/);
+    // Thirty bars, one per day, every day present even when quiet; the newest is the last.
+    expect(await page.getByTestId('visit-day').count()).toBe(30);
+    const titles = (await page.getByTestId('visit-day').evaluateAll((els) => els.map((e) => e.getAttribute('title')))) as string[];
+    expect(titles[29]).toMatch(/^\d{4}-\d{2}-\d{2}: \d+ visits$/);
+    expect(titles.map((t) => t.slice(0, 10))).toEqual([...titles.map((t) => t.slice(0, 10))].sort());
+    await see(page.getByTestId('visit-page').first(), /Home/);
+    await see(page.getByTestId('visit-source').first(), /Direct/);
+    await see(page.getByTestId('visit-devices'), /^\s*[\d,]+ \/ [\d,]+\s*$/);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('every public page counts its visit once it is shown, with the view it asked for; the private one does not', async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const visits: Record<string, unknown>[] = [];
+    await page.route('**/api/visit', async (route) => {
+      visits.push(route.request().postDataJSON());
+      await route.fulfill({ status: 204 });
+    });
+    await page.goto(`${vite.url}/scan/example.com?demo=1&utm_source=test-suite`);
+    await see(page.getByRole('heading', { level: 1 }));
+    await page.waitForTimeout(300);
+    expect(visits.length).toBe(1);
+    expect(visits[0]).toMatchObject({ path: '/scan/example.com', locale: 'en', utm_source: 'test-suite' });
+    await page.goto(`${vite.url}/es/`);
+    await see(page.getByRole('heading', { level: 1 }));
+    await page.waitForTimeout(300);
+    expect(visits.length).toBe(2);
+    expect(visits[1]).toMatchObject({ path: '/es/', locale: 'es' });
+    await page.goto(`${vite.url}/metrics?demo=1`);
+    await see(page.getByRole('heading', { level: 1 }), exact('Metrics'));
+    await page.waitForTimeout(300);
+    expect(visits.length).toBe(2);
+    await context.close();
   });
 
   test('the hosts table: search, stage chips, sortable columns, 50 to a page, and an .xlsx export', async () => {

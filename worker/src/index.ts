@@ -8,6 +8,7 @@ import { SCAN_FIXTURES } from '../../web/src/fixtures';
 import { splitPath } from '../../web/src/i18n/locales';
 import { STUDY_META, studyPreview } from '../../web/src/study-model';
 import { localizePage, sitemapXml } from './locale-page';
+import { readVisit, summarizeVisits, visitCounts } from './visits';
 import { addressesFromDoh, decideRateLimit, escapeAttr, isFresh, newShareId, previewFor, scanError, studyClient, type RateKind } from './policy';
 
 export interface Env {
@@ -318,6 +319,7 @@ async function api(pathname: string, request: Request, env: Env, ctx: ExecutionC
   if (pdf && request.method === 'GET') return reportPdfRoute(pdf[1], request, env, ctx);
   if (pathname === '/api/metrics' && request.method === 'GET') return metricsRoute(request, env);
   if (pathname === '/api/subscribe' && request.method === 'POST') return subscribeRoute(request, env);
+  if (pathname === '/api/visit' && request.method === 'POST') return visitRoute(request, env, ctx);
   if (pathname === '/api/health') return json({ ok: true });
   return json({ error: 'not found', documentation: `${url.origin}/api`, openapi: `${url.origin}/openapi.json` }, 404);
 }
@@ -440,6 +442,26 @@ function withPreview(index: Response, preview: { title: string; description: str
   return rewriter.transform(index);
 }
 
+/** Counts one page view. Best effort: a bad body is a 204 too, nothing about a visitor is worth an error. */
+async function visitRoute(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return new Response(null, { status: 204 });
+  }
+  const row = readVisit(body, request.headers, Date.now());
+  if (row) {
+    ctx.waitUntil(
+      env.DB.prepare('INSERT INTO visits (created_at, path, locale, referrer, utm_source, utm_medium, utm_campaign, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(row.created_at, row.path, row.locale, row.referrer, row.utm_source, row.utm_medium, row.utm_campaign, row.country, row.device)
+        .run()
+        .catch(() => {}),
+    );
+  }
+  return new Response(null, { status: 204 });
+}
+
 async function metricsRoute(request: Request, env: Env): Promise<Response> {
   if (!request.headers.get('cf-access-jwt-assertion') && !isLocal(request)) return json({ error: 'forbidden' }, 403);
   const now = Date.now();
@@ -471,6 +493,7 @@ async function metricsRoute(request: Request, env: Env): Promise<Response> {
   const medianScore = scores.results.length ? scores.results[Math.floor(scores.results.length / 2)].score : 0;
   const countryCount = await env.DB.prepare("SELECT COUNT(DISTINCT country) AS n FROM scans WHERE created_at >= ? AND client = 'web' AND country IS NOT NULL").bind(since).first<{ n: number }>();
   const subscriptions = await env.DB.prepare('SELECT email, host, created_at AS createdAt FROM subscriptions ORDER BY created_at DESC LIMIT 200').all<{ email: string; host: string; createdAt: number }>();
+  const visits = summarizeVisits(await visitCounts(env.DB, since), new Date(now), 30);
   const ports = await env.DB.prepare("SELECT detail, COUNT(*) AS n FROM failures WHERE reason = 'Port not allowed' AND created_at >= ? GROUP BY detail ORDER BY n DESC LIMIT 5").bind(since).all<{ detail: string; n: number }>();
 
   const hosts = await env.DB.prepare(
@@ -515,6 +538,7 @@ async function metricsRoute(request: Request, env: Env): Promise<Response> {
     })),
     referrers: referrers.results,
     countries: countries.results,
+    visits,
     signals: [
       { label: 'Ports requested', detail: ports.results.length ? ports.results.map((p) => `${p.detail}: ${p.n}`).join(', ') : 'No port outside the allowlist was asked for.' },
       { label: 'Probe time, last 24 h', detail: sorted.length ? `p50 ${pct(50)} ms, p95 ${pct(95)} ms over ${sorted.length} fresh scans.` : 'No fresh scans in the last 24 hours.' },

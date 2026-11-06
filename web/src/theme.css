@@ -913,6 +913,11 @@ details.tech summary {
   width: 100%;
 }
 
+/* Visits per day: one colour, breathing room between the counts above and the panels below. */
+.trend.visits {
+  margin: 16px 0;
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;

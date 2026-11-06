@@ -52,3 +52,19 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   host TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+
+-- One row per page view, counted by the page after it loads. No cookie, no address, no id; the
+-- path is the view (never the host scanned or the share id). The metrics view reads visits per day.
+CREATE TABLE IF NOT EXISTS visits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  locale TEXT NOT NULL,
+  referrer TEXT NOT NULL DEFAULT '',
+  utm_source TEXT NOT NULL DEFAULT '',
+  utm_medium TEXT NOT NULL DEFAULT '',
+  utm_campaign TEXT NOT NULL DEFAULT '',
+  country TEXT NOT NULL DEFAULT '',
+  device TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS visits_created_at ON visits (created_at);

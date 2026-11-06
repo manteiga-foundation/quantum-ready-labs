@@ -18,7 +18,14 @@ slice that changes it; `AGENTS.md` stays the contract.
 - Edge (`worker/`): validation with the engine's parser, DNS-over-HTTPS resolution and the
   refusal list again, rate limits per caller and per host (D1 counters), a 24 h result cache,
   streaming pass-through with the share id appended, shared pages with rewritten previews,
-  metrics aggregation, subscriptions. D1 schema in `worker/schema.sql`.
+  metrics aggregation, subscriptions, visits. D1 schema in `worker/schema.sql`.
+- Visits (6 November 2026): every public page counts its view once shown (`web/src/visit.ts`,
+  `POST /api/visit`, 204 always). Nothing identifying: no cookie, no address, no id; the path is
+  reduced to the view (`/scan`, `/r`, never the host scanned or the share id), with the language,
+  the referring host, the utm tags, the country and desktop or mobile (`worker/src/visits.ts`).
+  The metrics view has a Visits section: thirty bars, visits per day, pages, referrers, campaigns,
+  devices, scans per 100 visits. The table is `visits`; re-running `worker/schema.sql` against the
+  database adds it (every statement is `IF NOT EXISTS`).
 - Web (`web/`): entry; the live report (the ring climbing from worse to better as probes answer,
   verdict, the one next step, download via print with an optional email, share, recommendations,
   three cards, probe matrix, chain, rubric folded); shared results with the call to action; the
