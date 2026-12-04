@@ -9,7 +9,7 @@ import { splitPath } from '../../web/src/i18n/locales';
 import { STUDY_META, studyPreview } from '../../web/src/study-model';
 import { localizePage, sitemapXml } from './locale-page';
 import { readVisit, summarizeVisits, visitCounts } from './visits';
-import { RETENTION_DAYS, clicksCsv, dataManagerEvents, readConversion, type ConversionRow } from './conversions';
+import { isFeedPath, RETENTION_DAYS, clicksCsv, conversionsFeed, dataManagerEvents, readConversion, recentConversions } from './conversions';
 import { addressesFromDoh, decideRateLimit, escapeAttr, isFresh, newShareId, previewFor, scanError, studyClient, type RateKind } from './policy';
 
 export interface Env {
@@ -23,6 +23,8 @@ export interface Env {
   STUDY_TOKEN: string;
   PUBLIC_ORIGIN: string;
   ALLOWED_PORTS: string;
+  /** The password Google Ads keeps for the scheduled conversion upload (worker/src/conversions.ts). */
+  ADS_FEED_PASSWORD?: string;
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -321,6 +323,7 @@ async function api(pathname: string, request: Request, env: Env, ctx: ExecutionC
   if (pathname === '/api/metrics' && request.method === 'GET') return metricsRoute(request, env);
   if (pathname === '/api/subscribe' && request.method === 'POST') return subscribeRoute(request, env);
   if (pathname === '/api/visit' && request.method === 'POST') return visitRoute(request, env, ctx);
+  if (isFeedPath(pathname) && request.method === 'GET') return conversionsFeed(request, env);
   if (pathname === '/api/health') return json({ ok: true });
   return json({ error: 'not found', documentation: `${url.origin}/api`, openapi: `${url.origin}/openapi.json` }, 404);
 }
@@ -480,8 +483,7 @@ async function visitRoute(request: Request, env: Env, ctx: ExecutionContext): Pr
 /** Behind Access with the metrics: the conversions of Google's 90-day window, as its
  *  click-conversion file (?conversions=csv) or as Data Manager events (?conversions=json). */
 async function conversionsExport(env: Env, kind: string): Promise<Response> {
-  const since = Date.now() - RETENTION_DAYS * 86400_000;
-  const rows = (await env.DB.prepare('SELECT created_at, name, order_id, gclid, gbraid, wbraid, utm_term, country FROM conversions WHERE created_at > ? ORDER BY created_at').bind(since).all<ConversionRow>()).results;
+  const rows = await recentConversions(env);
   const head = { 'cache-control': 'private, no-store' };
   if (kind === 'csv') return new Response(clicksCsv(rows), { headers: { ...head, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="qrl-google-ads-conversions.csv"' } });
   return new Response(JSON.stringify(dataManagerEvents(rows), null, 1), { headers: { ...head, 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="qrl-data-manager-events.json"' } });
@@ -523,17 +525,18 @@ async function metricsRoute(request: Request, env: Env): Promise<Response> {
   const visits = summarizeVisits(await visitCounts(env.DB, since), new Date(now), 30);
   const ports = await env.DB.prepare("SELECT detail, COUNT(*) AS n FROM failures WHERE reason = 'Port not allowed' AND created_at >= ? GROUP BY detail ORDER BY n DESC LIMIT 5").bind(since).all<{ detail: string; n: number }>();
 
+  // Every host ever tested, not the last 30 days only (the maintainer, 4 December 2026).
   const hosts = await env.DB.prepare(
     `SELECT s.host, s.port, s.stage, s.score, s.id AS lastId, s.created_at AS lastAt,
-            (SELECT COUNT(*) FROM scans c WHERE c.host = s.host AND c.port = s.port AND c.created_at >= ? AND c.client = 'web') AS scans
+            (SELECT COUNT(*) FROM scans c WHERE c.host = s.host AND c.port = s.port AND c.client = 'web') AS scans
      FROM scans s
-     WHERE s.cache_hit = 0 AND s.created_at >= ? AND s.client = 'web'
+     WHERE s.cache_hit = 0 AND s.client = 'web'
        AND s.created_at = (SELECT MAX(created_at) FROM scans m WHERE m.host = s.host AND m.port = s.port AND m.cache_hit = 0 AND m.client = 'web')
-     ORDER BY s.created_at DESC LIMIT 300`,
+     ORDER BY s.created_at DESC`,
   )
-    .bind(since, since)
     .all<{ host: string; port: number; stage: string; score: number; lastId: string; lastAt: number; scans: number }>();
 
+  const allScans = await env.DB.prepare("SELECT COUNT(*) AS n FROM scans WHERE client = 'web'").first<{ n: number }>();
   const failMap = new Map(failuresByDay.results.map((r) => [r.day, r.n]));
   const sorted = timings.results.map((t) => t.ms);
   const pct = (p: number) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))] : 0);
@@ -542,7 +545,7 @@ async function metricsRoute(request: Request, env: Env): Promise<Response> {
 
   return json({
     generatedAt: new Date(now).toISOString(),
-    totals: { ...totals, sharedOpens: opens?.n ?? 0, pdfDownloads: downloads?.n ?? 0, medianScore, countries: countryCount?.n ?? 0, subscriptions: subscriptions.results.length },
+    totals: { ...totals, allScans: allScans?.n ?? totals.scans, sharedOpens: opens?.n ?? 0, pdfDownloads: downloads?.n ?? 0, medianScore, countries: countryCount?.n ?? 0, subscriptions: subscriptions.results.length },
     days: days.results.map((d) => ({
       date: d.day,
       scans: d.scans,

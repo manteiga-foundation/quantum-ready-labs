@@ -47,7 +47,7 @@ export interface VisitSummary {
 
 export interface MetricsData {
   generatedAt: string;
-  totals: { scans: number; hosts: number; cacheHits: number; sharedOpens: number; pdfDownloads: number; failures: number; medianScore?: number; countries?: number; subscriptions?: number };
+  totals: { scans: number; allScans?: number; hosts: number; cacheHits: number; sharedOpens: number; pdfDownloads: number; failures: number; medianScore?: number; countries?: number; subscriptions?: number };
   days: { date: string; scans: number; hosts: number; stages: Record<string, number>; failures: number; p50: number; p95: number }[];
   failures: { reason: string; count: number }[];
   referrers: { source: string; count: number }[];
@@ -128,6 +128,8 @@ export function demoMetrics(now = new Date('2026-10-18T12:00:00Z'), hostCount = 
     (t, d) => ({ ...t, scans: t.scans + d.scans, hosts: t.hosts + d.hosts, cacheHits: t.cacheHits + Math.round(d.scans * 0.3), sharedOpens: t.sharedOpens + Math.round(d.scans * 0.18), pdfDownloads: t.pdfDownloads + Math.round(d.scans * 0.07), failures: t.failures + d.failures }),
     { scans: 0, hosts: 0, cacheHits: 0, sharedOpens: 0, pdfDownloads: 0, failures: 0, medianScore: 71, countries: 14, subscriptions: 2 } as MetricsData['totals'],
   );
+  // Every scan ever made: the thirty days and the months before them.
+  totals.allScans = totals.scans + 4_812;
   const visitDays = days.map((d) => ({ date: d.date, visits: Math.round(d.scans * (2.2 + rand() * 0.8)) }));
   const visitTotal = visitDays.reduce((t, d) => t + d.visits, 0);
   const visits: VisitSummary = {

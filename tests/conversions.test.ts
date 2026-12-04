@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { NAME, clicksCsv, dataManagerEvents, readClick, readConversion, type ConversionRow } from '../worker/src/conversions';
+import { FEED_PATH, NAME, clicksCsv, conversionsFeed, isFeedPath, dataManagerEvents, readClick, readConversion, type ConversionRow } from '../worker/src/conversions';
 
 // Conversions for Google Ads: a scan an ad brought. The page sends Google's click identifiers
 // (held in memory from the landing URL) only with the scan view's count, with the page load's
@@ -39,5 +39,45 @@ describe('conversions', () => {
       { destinationReferences: [NAME], transactionId: `scan-${view}`, eventTimestamp: '2026-12-04T15:07:01Z', eventSource: 'WEB', adIdentifiers: { gclid: 'Cj0-one' } },
       { destinationReferences: [NAME], transactionId: 'scan-ios', eventTimestamp: '2026-12-04T16:00:00Z', eventSource: 'WEB', adIdentifiers: { wbraid: 'w-ios' } },
     ]);
+  });
+});
+
+describe('the click file Google Ads fetches on a schedule', () => {
+  const row: ConversionRow = { created_at: Date.parse('2026-12-04T15:07:01Z'), name: NAME, order_id: 'scan-feed', gclid: 'Cj0-feed', gbraid: '', wbraid: '', utm_term: '', country: 'US' };
+  const asked: unknown[][] = [];
+  const DB = { prepare: (sql: string) => ({ bind: (...args: unknown[]) => ({ all: async () => { asked.push([sql, ...args]); return { results: [row] }; } }) }) };
+  const get = (headers: Record<string, string> = {}) => new Request(`https://quantumreadylabs.com${FEED_PATH}`, { headers });
+  const basic = (u: string, p: string) => ({ authorization: `Basic ${btoa(`${u}:${p}`)}` });
+
+  test('outside Access at /api/feeds/google-ads.csv, behind a password Google keeps; absent until the password is set', async () => {
+    expect(FEED_PATH).toBe('/api/feeds/google-ads.csv');
+    expect((await conversionsFeed(get(), { DB })).status).toBe(404);
+    const env = { DB, ADS_FEED_PASSWORD: 'a-long-feed-secret' };
+    const none = await conversionsFeed(get(), env);
+    expect(none.status).toBe(401);
+    expect(none.headers.get('www-authenticate')).toContain('Basic');
+    expect((await conversionsFeed(get(basic('google-ads', 'nope')), env)).status).toBe(401);
+    expect((await conversionsFeed(get({ authorization: 'Basic %%%' }), env)).status).toBe(401);
+    expect(asked).toEqual([]);
+    const ok = await conversionsFeed(get(basic('google-ads', 'a-long-feed-secret')), env);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('private, no-store');
+    expect(await ok.text()).toBe(clicksCsv([row]));
+    expect(String(asked[0][0])).toContain('WHERE created_at > ?');
+    expect(Number(asked[0][1])).toBeGreaterThan(Date.now() - 91 * 86400_000);
+    // Data Manager connects one HTTPS source to one conversion action, and reads only a path ending
+    // .csv: /api/feeds/google-ads/<the action's name as a slug>.csv keeps that action's rows.
+    const one = (slug: string) => conversionsFeed(new Request(`https://quantumreadylabs.com/api/feeds/google-ads/${slug}.csv`, { headers: basic('google-ads', 'a-long-feed-secret') }), env);
+    // One action's file is the Data Manager layout: a header row first, every identifier, the time with its zone.
+    // Data Manager will not read a file without a data row: one example row stands under the header,
+    // kind=example, dated 2000, long outside the 90 days Data Manager reads (HTTPS sources offer no filter).
+    const lines = (await (await one('qrl-scan-started')).text()).split('\n');
+    expect(lines[0]).toBe('order_id,conversion_time,gclid,gbraid,wbraid,kind');
+    expect(lines[1]).toBe('example,2000-01-01T00:00:00+00:00,example,,,example');
+    expect(lines.slice(2)).toEqual(['scan-feed,2026-12-04T15:07:01+00:00,Cj0-feed,,,conversion', '']);
+    expect((await one('something-else')).status).toBe(404);
+    expect(isFeedPath('/api/feeds/google-ads/qrl-scan-started.csv')).toBe(true);
+    expect(isFeedPath('/api/feeds/google-ads.csv')).toBe(true);
+    expect(isFeedPath('/api/feeds/other.csv')).toBe(false);
   });
 });

@@ -48,7 +48,16 @@ slice that changes it; `AGENTS.md` stays the contract.
   redirects to the Access login; the rows deleted. Google Ads: `QRL scan started` exists (Import
   from clicks, Primary, One, no value, 90 days, Page views goal); with Maximize clicks it only
   reports, until the bidding moves to conversions. UK and Australia clicks carry no consent
-  signal; Google may set aside the UK ones.
+  signal; Google may set aside the UK ones. Automatic upload through Data Manager (scheduled
+  uploads moved there): `/api/feeds/google-ads/qrl-scan-started.csv`, outside Access, Basic
+  authentication (user `google-ads`, the Worker secret `ADS_FEED_PASSWORD`, kept in the
+  maintainer's Keychain as `qrl-ads-feed`), header first (order_id, conversion_time with its
+  zone, gclid, gbraid, wbraid, kind) and one example row dated 2000, because Data Manager will not
+  read a file without a data row and HTTPS sources offer no filter. Daily, 06:00 to 07:00 New
+  York time. `/api/feeds/google-ads.csv` is the legacy click file for a manual upload.
+- Metrics (4 December 2026, the maintainer): the Scans count is every scan ever made (426 live
+  that day), the 30-day count takes the tile Cache hits had (216), and Hosts tested lists every
+  host ever tested (116), no longer the last 30 days and 300 rows. Tests 193.
 - Web (`web/`): entry; the live report (the ring climbing from worse to better as probes answer,
   verdict, the one next step, download via print with an optional email, share, recommendations,
   three cards, probe matrix, chain, rubric folded); shared results with the call to action; the

@@ -60,6 +60,73 @@ export function clicksCsv(rows: ConversionRow[]): string {
   return lines.join('\n') + '\n';
 }
 
+interface FeedEnv {
+  DB: { prepare(sql: string): { bind(...args: unknown[]): { all(): Promise<{ results: unknown[] }> } } };
+  /** The password Google Ads keeps for the scheduled upload (user `google-ads`); no feed without it. */
+  ADS_FEED_PASSWORD?: string;
+}
+
+/** The conversions of Google's 90-day click window, oldest first. */
+export async function recentConversions(env: FeedEnv): Promise<ConversionRow[]> {
+  const since = Date.now() - RETENTION_DAYS * 86400_000;
+  return (await env.DB.prepare('SELECT created_at, name, order_id, gclid, gbraid, wbraid, utm_term, country FROM conversions WHERE created_at > ? ORDER BY created_at').bind(since).all()).results as ConversionRow[];
+}
+
+export const FEED_PATH = '/api/feeds/google-ads.csv';
+/** An action's name as Data Manager reads it in a path: `QRL scan started` -> `qrl-scan-started`. */
+const actionSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const ONE_ACTION = /^\/api\/feeds\/google-ads\/([a-z0-9-]+)\.csv$/;
+/** The feed of every action, or of one: Data Manager connects one HTTPS source to one action. */
+export const isFeedPath = (path: string) => path === FEED_PATH || ONE_ACTION.test(path);
+const FEED_USER = 'google-ads';
+
+/** Basic authentication as Google Ads' scheduled upload sends it, compared in constant time. */
+async function feedAuthorized(request: Request, password: string): Promise<boolean> {
+  const m = (request.headers.get('authorization') ?? '').match(/^Basic\s+([A-Za-z0-9+/=]+)$/);
+  let given = '';
+  try {
+    given = m ? atob(m[1]) : '';
+  } catch {
+    return false;
+  }
+  const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  const [a, b] = await Promise.all([digest(given), digest(`${FEED_USER}:${password}`)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+/** The click file Google Ads fetches on a schedule (Goals, Conversions, Uploads, Schedules): the
+ *  metrics view's file, outside Access (Google cannot sign in there), behind its own password. */
+export async function conversionsFeed(request: Request, env: Partial<FeedEnv>): Promise<Response> {
+  const headers = { 'cache-control': 'private, no-store' };
+  if (!env.ADS_FEED_PASSWORD || !env.DB) return new Response('Not found', { status: 404, headers });
+  if (!(await feedAuthorized(request, env.ADS_FEED_PASSWORD))) {
+    return new Response('Unauthorized', { status: 401, headers: { ...headers, 'www-authenticate': 'Basic realm="conversions", charset="UTF-8"' } });
+  }
+  // Data Manager connects one HTTPS source to one conversion action and reads only a path ending
+  // .csv: /api/feeds/google-ads/<slug>.csv keeps that action's rows.
+  const one = new URL(request.url).pathname.match(ONE_ACTION)?.[1];
+  const action = one ? [NAME].find((name) => actionSlug(name) === one) : undefined;
+  if (one && !action) return new Response('Not found', { status: 404, headers });
+  const rows = (await recentConversions(env as FeedEnv)).filter((r) => !action || r.name === action);
+  const body = action ? dataManagerCsv(rows) : clicksCsv(rows);
+  return new Response(body, { headers: { ...headers, 'content-type': 'text/csv; charset=utf-8' } });
+}
+
+/** The file a Data Manager HTTPS connection reads (one per conversion action): a header row first,
+ *  which it offers as the fields to map; every click identifier (gbraid and wbraid too, which the
+ *  legacy click file cannot carry); the time with its zone. */
+export function dataManagerCsv(rows: ConversionRow[]): string {
+  const lines = ['order_id,conversion_time,gclid,gbraid,wbraid,kind'];
+  // Data Manager will not read a file without a data row: one example row always stands under the
+  // header (kind=example), dated 2000, long outside the 90 days Data Manager reads; its made-up click
+  // identifier could never match a click either. HTTPS sources offer no filter to leave it out.
+  lines.push('example,2000-01-01T00:00:00+00:00,example,,,example');
+  for (const r of rows) lines.push([r.order_id, `${utc(r.created_at)}+00:00`, r.gclid, r.gbraid, r.wbraid, 'conversion'].map(csvCell).join(','));
+  return lines.join('\n') + '\n';
+}
+
 /** Data Manager events (events.ingest): every click identifier present, nothing empty. */
 export function dataManagerEvents(rows: ConversionRow[]): Record<string, unknown>[] {
   return rows.map((r) => ({
