@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS visits (
   utm_medium TEXT NOT NULL DEFAULT '',
   utm_campaign TEXT NOT NULL DEFAULT '',
   country TEXT NOT NULL DEFAULT '',
-  device TEXT NOT NULL DEFAULT ''
+  device TEXT NOT NULL DEFAULT '',
+  utm_term TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS visits_created_at ON visits (created_at);

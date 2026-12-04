@@ -26,6 +26,14 @@ slice that changes it; `AGENTS.md` stays the contract.
   The metrics view has a Visits section: thirty bars, visits per day, pages, referrers, campaigns,
   devices, scans per 100 visits. The table is `visits`; re-running `worker/schema.sql` against the
   database adds it (every statement is `IF NOT EXISTS`).
+- Ad keywords (4 December 2026, for the first Google Ads Search campaign, `qrl-search`): visits
+  keep `utm_term` (the campaign's suffix ends `utm_term={keyword}`), and the landing page's
+  campaign tags are held in memory for the page load, so the scan an ad leads to is counted as a
+  `/scan` visit with the ad's tags (still nothing in storage or cookies; the web test checks
+  both). The metrics view has a Keywords panel. The live table got the column by
+  `ALTER TABLE visits ADD COLUMN utm_term TEXT NOT NULL DEFAULT ''`; `worker/schema.sql` carries
+  it for a fresh database. Ad visits that scan: `/scan` visits with `utm_campaign='qrl-search'`
+  over `/` visits with the same tag.
 - Web (`web/`): entry; the live report (the ring climbing from worse to better as probes answer,
   verdict, the one next step, download via print with an optional email, share, recommendations,
   three cards, probe matrix, chain, rubric folded); shared results with the call to action; the

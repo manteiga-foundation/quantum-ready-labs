@@ -41,6 +41,7 @@ export interface VisitSummary {
   pages: { page: string; visits: number }[];
   referrers: { source: string; visits: number }[];
   sources: { source: string; visits: number }[];
+  terms: { term: string; visits: number }[];
   devices: { desktop: number; mobile: number };
 }
 
@@ -150,6 +151,11 @@ export function demoMetrics(now = new Date('2026-10-18T12:00:00Z'), hostCount = 
       { source: '(none)', visits: Math.round(visitTotal * 0.78) },
       { source: 'newsletter', visits: Math.round(visitTotal * 0.14) },
       { source: 'linkedin', visits: Math.round(visitTotal * 0.08) },
+    ],
+    terms: [
+      { term: 'quantum ready test', visits: Math.round(visitTotal * 0.05) },
+      { term: 'post quantum tls check', visits: Math.round(visitTotal * 0.03) },
+      { term: 'pqc scanner', visits: Math.round(visitTotal * 0.02) },
     ],
     devices: { desktop: Math.round(visitTotal * 0.71), mobile: visitTotal - Math.round(visitTotal * 0.71) },
   };

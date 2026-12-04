@@ -237,6 +237,40 @@ describe('view 3: the private metrics view', () => {
     await context.close();
   });
 
+  test('an ad visit keeps its keyword, and the scan it leads to carries the landing tags (held in memory, never stored)', async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const visits: Record<string, unknown>[] = [];
+    await page.route('**/api/visit', async (route) => {
+      visits.push(route.request().postDataJSON());
+      await route.fulfill({ status: 204 });
+    });
+    const tags = { utm_source: 'google', utm_medium: 'cpc', utm_campaign: 'qrl-search', utm_term: 'quantum ready test' };
+    await page.goto(`${vite.url}/?demo=protected&${new URLSearchParams(tags)}`);
+    const field = page.getByRole('textbox', { name: 'Host' });
+    await see(field);
+    await page.waitForTimeout(300);
+    expect(visits.length).toBe(1);
+    expect(visits[0]).toMatchObject({ path: '/', ...tags });
+    await field.fill('protected.example');
+    await field.press('Enter');
+    await see(page.getByTestId('ring'));
+    await page.waitForTimeout(300);
+    expect(visits.length).toBe(2);
+    expect(visits[1]).toMatchObject(tags);
+    expect(String(visits[1].path)).toStartWith('/scan');
+    expect(await page.evaluate('localStorage.length + sessionStorage.length + document.cookie.length')).toBe(0);
+    await context.close();
+  });
+
+  test('the metrics view lists the ad keywords that brought visits', async () => {
+    const { page, errors } = await open('/metrics?demo=1');
+    await see(page.getByRole('heading', { name: 'Keywords (utm_term)' }));
+    await see(page.getByTestId('visit-term').first(), /quantum ready test: \d+/);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('the hosts table: search, stage chips, sortable columns, 50 to a page, and an .xlsx export', async () => {
     const { page, errors } = await open('/metrics?demo=1');
     await see(page.getByRole('heading', { name: 'Hosts tested' }));

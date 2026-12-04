@@ -12,17 +12,28 @@ function referrerHost(): string {
   }
 }
 
+const TAGS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term'] as const;
+type Tags = Record<(typeof TAGS)[number], string>;
+
+/** The campaign tags of the page someone landed on, held in memory for this page load only, so the
+ * scan an ad leads to is counted with the ad's tags. Never written to storage or a cookie. */
+let landing: Tags | null = null;
+
+function campaignTags(): Tags {
+  const params = new URLSearchParams(location.search);
+  const here = Object.fromEntries(TAGS.map((k) => [k, params.get(k) ?? ''])) as Tags;
+  if (TAGS.some((k) => here[k])) landing = here;
+  return landing ?? here;
+}
+
 /** Counts one visit. Best effort, never retried; the private metrics view is not counted. */
 export function countVisit(locale: string): void {
   if (location.pathname.endsWith('/metrics')) return;
-  const params = new URLSearchParams(location.search);
   const body = JSON.stringify({
     path: location.pathname,
     locale,
     referrer: referrerHost(),
-    utm_source: params.get('utm_source') ?? '',
-    utm_medium: params.get('utm_medium') ?? '',
-    utm_campaign: params.get('utm_campaign') ?? '',
+    ...campaignTags(),
   });
   try {
     fetch('/api/visit', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});

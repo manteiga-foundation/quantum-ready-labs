@@ -453,8 +453,8 @@ async function visitRoute(request: Request, env: Env, ctx: ExecutionContext): Pr
   const row = readVisit(body, request.headers, Date.now());
   if (row) {
     ctx.waitUntil(
-      env.DB.prepare('INSERT INTO visits (created_at, path, locale, referrer, utm_source, utm_medium, utm_campaign, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(row.created_at, row.path, row.locale, row.referrer, row.utm_source, row.utm_medium, row.utm_campaign, row.country, row.device)
+      env.DB.prepare('INSERT INTO visits (created_at, path, locale, referrer, utm_source, utm_medium, utm_campaign, utm_term, country, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(row.created_at, row.path, row.locale, row.referrer, row.utm_source, row.utm_medium, row.utm_campaign, row.utm_term, row.country, row.device)
         .run()
         .catch(() => {}),
     );

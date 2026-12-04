@@ -13,6 +13,7 @@ export interface VisitRow {
   utm_source: string;
   utm_medium: string;
   utm_campaign: string;
+  utm_term: string; // the ad's keyword (utm_term={keyword} in a campaign's suffix)
   country: string;
   device: 'mobile' | 'desktop';
 }
@@ -57,6 +58,7 @@ export function readVisit(body: Record<string, unknown>, headers: Headers, now: 
     utm_source: text(body.utm_source),
     utm_medium: text(body.utm_medium),
     utm_campaign: text(body.utm_campaign),
+    utm_term: text(body.utm_term),
     country: (headers.get('cf-ipcountry') ?? '').slice(0, 2),
     device: /Mobi|Android|iPhone|iPad/.test(ua) ? 'mobile' : 'desktop',
   };
@@ -77,6 +79,7 @@ export interface VisitCounts {
   pages: { k: string; n: number }[];
   referrers: { k: string; n: number }[];
   sources: { k: string; n: number }[];
+  terms: { k: string; n: number }[];
   devices: { k: string; n: number }[];
 }
 
@@ -86,6 +89,7 @@ export interface VisitSummary {
   pages: { page: string; visits: number }[];
   referrers: { source: string; visits: number }[];
   sources: { source: string; visits: number }[];
+  terms: { term: string; visits: number }[];
   devices: { desktop: number; mobile: number };
 }
 
@@ -105,6 +109,7 @@ export function summarizeVisits(counts: VisitCounts, now: Date, windowDays: numb
     pages: counts.pages.map((p) => ({ page: pageName(p.k), visits: p.n })),
     referrers: counts.referrers.map((r) => ({ source: r.k || 'Direct', visits: r.n })),
     sources: counts.sources.map((s) => ({ source: s.k || '(none)', visits: s.n })),
+    terms: counts.terms.map((t) => ({ term: t.k, visits: t.n })),
     devices,
   };
 }
@@ -114,10 +119,10 @@ interface CountingDb {
   prepare(sql: string): { bind(...values: unknown[]): { all<T>(): Promise<{ results: T[] }> } };
 }
 
-/** The SQL behind the summary: five small aggregates over the window. */
+/** The SQL behind the summary: six small aggregates over the window (keywords only where an ad set one). */
 export async function visitCounts(db: CountingDb, since: number): Promise<VisitCounts> {
-  const group = async (column: string, limit: number) =>
-    (await db.prepare(`SELECT ${column} AS k, COUNT(*) AS n FROM visits WHERE created_at >= ? GROUP BY ${column} ORDER BY n DESC, k LIMIT ${limit}`).bind(since).all<{ k: string; n: number }>()).results;
+  const group = async (column: string, limit: number, where = '') =>
+    (await db.prepare(`SELECT ${column} AS k, COUNT(*) AS n FROM visits WHERE created_at >= ?${where} GROUP BY ${column} ORDER BY n DESC, k LIMIT ${limit}`).bind(since).all<{ k: string; n: number }>()).results;
   const days = (await db.prepare("SELECT date(created_at / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM visits WHERE created_at >= ? GROUP BY day ORDER BY day").bind(since).all<{ day: string; n: number }>()).results;
-  return { days, pages: await group('path', 12), referrers: await group('referrer', 8), sources: await group('utm_source', 8), devices: await group('device', 2) };
+  return { days, pages: await group('path', 12), referrers: await group('referrer', 8), sources: await group('utm_source', 8), terms: await group('utm_term', 12, " AND utm_term != ''"), devices: await group('device', 2) };
 }

@@ -145,6 +145,17 @@ export function Metrics() {
                 ))}
               </ul>
             </Panel>
+            <Panel>
+              <h3>Keywords (utm_term)</h3>
+              <ul>
+                {(data.visits.terms ?? []).map((t) => (
+                  <li key={t.term} data-testid="visit-term">
+                    {t.term}: {t.visits}
+                  </li>
+                ))}
+                {!data.visits.terms?.length && <li>None yet</li>}
+              </ul>
+            </Panel>
           </div>
         </section>
       )}
