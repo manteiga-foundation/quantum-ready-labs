@@ -200,6 +200,9 @@ describe('view 3: the private metrics view', () => {
     const { page, errors } = await open('/metrics?demo=1');
     await see(page.getByRole('heading', { name: 'Visits' }));
     await see(page.getByTestId('metric-visits'), /\d/);
+    // Google Ads conversions, behind the same Access: its click file and the Data Manager events.
+    expect(await page.getByRole('link', { name: 'Google Ads click file' }).getAttribute('href')).toBe('/api/metrics?conversions=csv');
+    expect(await page.getByRole('link', { name: 'Data Manager events' }).getAttribute('href')).toBe('/api/metrics?conversions=json');
     // Thirty bars, one per day, every day present even when quiet; the newest is the last.
     expect(await page.getByTestId('visit-day').count()).toBe(30);
     const titles = (await page.getByTestId('visit-day').evaluateAll((els) => els.map((e) => e.getAttribute('title')))) as string[];
@@ -259,6 +262,31 @@ describe('view 3: the private metrics view', () => {
     expect(visits.length).toBe(2);
     expect(visits[1]).toMatchObject(tags);
     expect(String(visits[1].path)).toStartWith('/scan');
+    expect(await page.evaluate('localStorage.length + sessionStorage.length + document.cookie.length')).toBe(0);
+    await context.close();
+  });
+
+  test('an ad\'s click identifiers ride only with the scan view\'s count, with the page load\'s number; the landing count never carries them', async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const visits: Record<string, unknown>[] = [];
+    await page.route('**/api/visit', async (route) => {
+      visits.push(route.request().postDataJSON());
+      await route.fulfill({ status: 204 });
+    });
+    await page.goto(`${vite.url}/?demo=protected&utm_source=google&utm_medium=cpc&utm_campaign=qrl-search&utm_term=pqc+scanner&gclid=Cj0-qrl_1&gbraid=0AAA`);
+    const field = page.getByRole('textbox', { name: 'Host' });
+    await see(field);
+    await page.waitForTimeout(300);
+    expect(Object.keys(visits[0])).not.toContain('gclid');
+    expect(Object.keys(visits[0])).not.toContain('view');
+    await field.fill('protected.example');
+    await field.press('Enter');
+    await see(page.getByTestId('ring'));
+    await page.waitForTimeout(300);
+    expect(visits[1]).toMatchObject({ utm_term: 'pqc scanner', gclid: 'Cj0-qrl_1', gbraid: '0AAA' });
+    expect(Object.keys(visits[1])).not.toContain('wbraid');
+    expect(String(visits[1].view)).toMatch(/^[0-9a-f]{24}$/);
     expect(await page.evaluate('localStorage.length + sessionStorage.length + document.cookie.length')).toBe(0);
     await context.close();
   });

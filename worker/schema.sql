@@ -69,3 +69,21 @@ CREATE TABLE IF NOT EXISTS visits (
   utm_term TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS visits_created_at ON visits (created_at);
+
+-- Conversions for Google Ads (4 December 2026): a scan an ad brought, one per page load (order id
+-- scan-<the page load's random number>). Google's click identifiers only; nothing else about the
+-- visitor beyond the keyword and the country. Rows past Google's 90-day click window are deleted
+-- as new ones arrive. Exported behind Access from /api/metrics?conversions=csv|json.
+CREATE TABLE IF NOT EXISTS conversions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  order_id TEXT NOT NULL,
+  gclid TEXT NOT NULL DEFAULT '',
+  gbraid TEXT NOT NULL DEFAULT '',
+  wbraid TEXT NOT NULL DEFAULT '',
+  utm_term TEXT NOT NULL DEFAULT '',
+  country TEXT NOT NULL DEFAULT '',
+  UNIQUE (name, order_id)
+);
+CREATE INDEX IF NOT EXISTS conversions_created_at ON conversions (created_at);

@@ -34,6 +34,21 @@ slice that changes it; `AGENTS.md` stays the contract.
   `ALTER TABLE visits ADD COLUMN utm_term TEXT NOT NULL DEFAULT ''`; `worker/schema.sql` carries
   it for a fresh database. Ad visits that scan: `/scan` visits with `utm_campaign='qrl-search'`
   over `/` visits with the same tag.
+- Conversions for Google Ads (4 December 2026): the account auto-tags its clicks, so the landing
+  URL carries gclid (gbraid or wbraid on Apple devices). `web/src/visit.ts` holds the ones present
+  in memory and sends them, with the page load's random number, only with the `/scan` view's
+  count; the landing count never carries them. The edge (`worker/src/conversions.ts`) keeps one
+  `QRL scan started` row per page load (order id `scan-<number>`, unique) with the identifiers,
+  keyword and country, and deletes rows past Google's 90-day click window as new ones arrive.
+  Behind Access, on the same path as the metrics: `/api/metrics?conversions=csv` (Google's
+  click-conversion file, gclid rows) and `?conversions=json` (Data Manager events, every
+  identifier); linked from the Visits section. Table `conversions` in `worker/schema.sql`, applied
+  live. Tests 192 (conversions 3, web 2). Checked live (version a13ffe11): a tagged landing count
+  made no row, two tagged scan counts from one page load made one, the export without Access
+  redirects to the Access login; the rows deleted. To do in Google Ads: a `QRL scan started`
+  action, Import, conversions from clicks; with Maximize clicks it only reports, until the bidding
+  moves to conversions. UK and Australia clicks carry no consent signal; Google may set aside the
+  UK ones.
 - Web (`web/`): entry; the live report (the ring climbing from worse to better as probes answer,
   verdict, the one next step, download via print with an optional email, share, recommendations,
   three cards, probe matrix, chain, rubric folded); shared results with the call to action; the

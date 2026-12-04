@@ -99,7 +99,7 @@ export function Metrics() {
         <section className="section">
           <h2>Visits</h2>
           <p className="notice">
-            Page views counted by the page itself: no cookie, no address, the view and not the host. {data.visits.total.toLocaleString('en-US')} in thirty days, {(data.visits.days.at(-1)?.visits ?? 0).toLocaleString('en-US')} today; bars are visits per day.
+            Page views counted by the page itself: no cookie, no address, the view and not the host. {data.visits.total.toLocaleString('en-US')} in thirty days, {(data.visits.days.at(-1)?.visits ?? 0).toLocaleString('en-US')} today; bars are visits per day. Scans an ad brought, for Google Ads: <a href="/api/metrics?conversions=csv">Google Ads click file</a>, <a href="/api/metrics?conversions=json">Data Manager events</a> (last 90 days).
           </p>
           <div className="counts">
             <Count label="Visits, 30 days" value={data.visits.total} testId="metric-visits" />

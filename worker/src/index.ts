@@ -9,6 +9,7 @@ import { splitPath } from '../../web/src/i18n/locales';
 import { STUDY_META, studyPreview } from '../../web/src/study-model';
 import { localizePage, sitemapXml } from './locale-page';
 import { readVisit, summarizeVisits, visitCounts } from './visits';
+import { RETENTION_DAYS, clicksCsv, dataManagerEvents, readConversion, type ConversionRow } from './conversions';
 import { addressesFromDoh, decideRateLimit, escapeAttr, isFresh, newShareId, previewFor, scanError, studyClient, type RateKind } from './policy';
 
 export interface Env {
@@ -459,11 +460,37 @@ async function visitRoute(request: Request, env: Env, ctx: ExecutionContext): Pr
         .catch(() => {}),
     );
   }
+  // A scan an ad brought: one conversion per page load for Google Ads (worker/src/conversions.ts),
+  // and the rows past Google's click window go.
+  const conversion = row ? readConversion(body, request.headers, row.created_at) : null;
+  if (conversion) {
+    const c = conversion;
+    ctx.waitUntil(
+      env.DB.batch([
+        env.DB.prepare('INSERT OR IGNORE INTO conversions (created_at, name, order_id, gclid, gbraid, wbraid, utm_term, country) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(c.created_at, c.name, c.order_id, c.gclid, c.gbraid, c.wbraid, c.utm_term, c.country),
+        env.DB.prepare('DELETE FROM conversions WHERE created_at < ?').bind(c.created_at - RETENTION_DAYS * 86400_000),
+      ])
+        .then(() => {})
+        .catch(() => {}),
+    );
+  }
   return new Response(null, { status: 204 });
+}
+
+/** Behind Access with the metrics: the conversions of Google's 90-day window, as its
+ *  click-conversion file (?conversions=csv) or as Data Manager events (?conversions=json). */
+async function conversionsExport(env: Env, kind: string): Promise<Response> {
+  const since = Date.now() - RETENTION_DAYS * 86400_000;
+  const rows = (await env.DB.prepare('SELECT created_at, name, order_id, gclid, gbraid, wbraid, utm_term, country FROM conversions WHERE created_at > ? ORDER BY created_at').bind(since).all<ConversionRow>()).results;
+  const head = { 'cache-control': 'private, no-store' };
+  if (kind === 'csv') return new Response(clicksCsv(rows), { headers: { ...head, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="qrl-google-ads-conversions.csv"' } });
+  return new Response(JSON.stringify(dataManagerEvents(rows), null, 1), { headers: { ...head, 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="qrl-data-manager-events.json"' } });
 }
 
 async function metricsRoute(request: Request, env: Env): Promise<Response> {
   if (!request.headers.get('cf-access-jwt-assertion') && !isLocal(request)) return json({ error: 'forbidden' }, 403);
+  const kind = new URL(request.url).searchParams.get('conversions');
+  if (kind === 'csv' || kind === 'json') return conversionsExport(env, kind);
   const now = Date.now();
   const since = now - 30 * 86400_000;
   const days = await env.DB.prepare(

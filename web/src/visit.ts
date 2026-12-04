@@ -26,14 +26,32 @@ function campaignTags(): Tags {
   return landing ?? here;
 }
 
+/** Google's click identifiers on the landing URL (gclid; gbraid or wbraid on Apple devices), read
+ * once when the page loads and held in memory, only those present. They ride only with the scan
+ * view's count, which is the conversion Google Ads is told about (worker/src/conversions.ts). */
+const CLICK_ID = /^[A-Za-z0-9._~-]{1,512}$/;
+const CLICK: Partial<Record<'gclid' | 'gbraid' | 'wbraid', string>> =
+  typeof location === 'undefined'
+    ? {}
+    : Object.fromEntries(
+        (['gclid', 'gbraid', 'wbraid'] as const).flatMap((k) => {
+          const v = new URLSearchParams(location.search).get(k) ?? '';
+          return CLICK_ID.test(v) ? [[k, v]] : [];
+        }),
+      );
+/** The page load's random number: the conversion's order id, so a page load converts once. Memory only. */
+const VIEW = typeof crypto !== 'undefined' ? [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('') : '';
+
 /** Counts one visit. Best effort, never retried; the private metrics view is not counted. */
 export function countVisit(locale: string): void {
   if (location.pathname.endsWith('/metrics')) return;
+  const scan = /^(\/[a-z]{2})?\/scan(\/|$)/.test(location.pathname);
   const body = JSON.stringify({
     path: location.pathname,
     locale,
     referrer: referrerHost(),
     ...campaignTags(),
+    ...(scan && Object.keys(CLICK).length ? { ...CLICK, view: VIEW } : {}),
   });
   try {
     fetch('/api/visit', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
