@@ -45,10 +45,10 @@ slice that changes it; `AGENTS.md` stays the contract.
   identifier); linked from the Visits section. Table `conversions` in `worker/schema.sql`, applied
   live. Tests 192 (conversions 3, web 2). Checked live (version a13ffe11): a tagged landing count
   made no row, two tagged scan counts from one page load made one, the export without Access
-  redirects to the Access login; the rows deleted. To do in Google Ads: a `QRL scan started`
-  action, Import, conversions from clicks; with Maximize clicks it only reports, until the bidding
-  moves to conversions. UK and Australia clicks carry no consent signal; Google may set aside the
-  UK ones.
+  redirects to the Access login; the rows deleted. Google Ads: `QRL scan started` exists (Import
+  from clicks, Primary, One, no value, 90 days, Page views goal); with Maximize clicks it only
+  reports, until the bidding moves to conversions. UK and Australia clicks carry no consent
+  signal; Google may set aside the UK ones.
 - Web (`web/`): entry; the live report (the ring climbing from worse to better as probes answer,
   verdict, the one next step, download via print with an optional email, share, recommendations,
   three cards, probe matrix, chain, rubric folded); shared results with the call to action; the
