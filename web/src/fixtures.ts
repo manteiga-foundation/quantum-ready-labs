@@ -59,6 +59,26 @@ export interface MetricsData {
   studies: StudyRow[];
   /** Emails left in the Download dialog for the quarterly report, newest first. Nothing is sent yet. */
   subscriptions?: SubscriptionRow[];
+  /** Requests for the whole-organization report, newest first. A person prepares and sends each. */
+  orgRequests?: OrgRequestView[];
+}
+
+/** A request for the whole-organization report as the private metrics view lists it. */
+export interface OrgRequestView {
+  email: string;
+  /** The address against the host: of the host's own domain, another work domain, or a free provider. */
+  kind: 'match' | 'work' | 'free';
+  host: string;
+  /** The result the request was made under ('' when it was not a stored one). */
+  scanId: string;
+  stage: string | null;
+  score: number | null;
+  locale: string;
+  country: string;
+  /** Where the visit came from (utm_source) and the ad's keyword (utm_term), when there were any. */
+  source: string;
+  term: string;
+  createdAt: string;
 }
 
 export interface SubscriptionRow {
@@ -198,6 +218,12 @@ export function demoMetrics(now = new Date('2026-10-18T12:00:00Z'), hostCount = 
     subscriptions: [
       { email: 'ciso@protected.example', host: 'protected.example', createdAt: days[29].date + 'T10:14:00Z' },
       { email: 'it@at-risk.example', host: 'at-risk.example', createdAt: days[28].date + 'T22:07:00Z' },
+    ],
+    orgRequests: [
+      { email: 'security@at-risk.example', kind: 'match', host: 'www.at-risk.example', scanId: 'AbCdEfGhIjKl', stage: 'at-risk', score: 49, locale: 'en', country: 'US', source: 'google', term: 'pqc scanner', createdAt: days[29].date + 'T14:31:00Z' },
+      { email: 'ana.silva@consultora.example', kind: 'work', host: 'exposed.example', scanId: 'MnOpQrStUvWx', stage: 'exposed', score: 27, locale: 'pt', country: 'BR', source: '', term: '', createdAt: days[28].date + 'T09:48:00Z' },
+      { email: 'j.doe@gmail.com', kind: 'free', host: 'shop.example', scanId: 'YzAbCdEfGhIj', stage: 'protected', score: 79, locale: 'en', country: 'GB', source: 'linkedin', term: '', createdAt: days[26].date + 'T17:05:00Z' },
+      { email: 'it@intranet-portal.example', kind: 'match', host: 'intranet-portal.example', scanId: '', stage: null, score: null, locale: 'de', country: 'DE', source: 'google', term: 'post quantum tls check', createdAt: days[25].date + 'T08:12:00Z' },
     ],
     studies: [{ study: 'sample-population-2026q4', scans: 60, hosts: 60, firstAt: days[25].date + 'T14:00:00Z', lastAt: days[25].date + 'T14:06:00Z', stages: { exposed: 9, 'at-risk': 38, protected: 12, ready: 1, other: 0 } }],
     signals: [

@@ -58,6 +58,32 @@ slice that changes it; `AGENTS.md` stays the contract.
 - Metrics (4 December 2026, the maintainer): the Scans count is every scan ever made (426 live
   that day), the 30-day count takes the tile Cache hits had (216), and Hosts tested lists every
   host ever tested (116), no longer the last 30 days and 300 rows. Tests 193.
+- The whole-organization report (9 December 2026, the maintainer: the step from a scan to a
+  conversation; built, NOT deployed). Under any assessed result for a host name (never for an
+  address or an unreachable host; `web/src/org-offer.ts`), between the summary's buttons and the
+  recommendations, the page offers one report on every public host of the organization for a work
+  email: a section in the page's own idiom (title, two sentences, one field, one button, one line
+  on what the address is for), in six languages, absent on paper, present on shared results (the
+  reader of a letter lands there). The promise on the page: every public host we can find,
+  starting from the host tested, one free report within two business days; the address is used
+  to send the report and joins no mailing list. `POST /api/org-request` (`worker/src/
+  org-requests.ts`): the address lower-cased, the host parsed as every target is, the result id,
+  the language, the country and the campaign tags, kept in `org_requests`; one row per address
+  and host in a day; five requests per caller in ten minutes; a hidden trap field answers a
+  script as accepted and keeps nothing. The edge sends nothing: the maintainer prepares each
+  report by hand (the hosts from certificate transparency, `scripts/study.ts` for the scan) and
+  answers. A request an ad brought is also one conversion, `QRL organization scan requested`
+  (order id `org-<page load>`, the click identifier only, never the address), with its own Data
+  Manager file at `/api/feeds/google-ads/qrl-organization-scan-requested.csv`. The metrics view
+  lists the requests above Hosts tested: the address (a mail link) with its kind beneath (of the
+  host's own domain, another work domain, a free provider), the host linking to the result, the
+  stage and score, where the visit came from with the ad's keyword, when. An emulated scan
+  (`?demo=`) shows the offer and posts nothing. Tests 209 (org-requests 10, web 5, the feed 1).
+  Checked on the local edge (`wrangler dev`, local D1): stored, repeated, refused (address, host,
+  body), trapped, the conversion once, the metrics answer; the rows deleted. To go live, in this
+  order: re-run `worker/schema.sql` against the remote database, deploy the edge, then in Google
+  Ads create the action by its exact name (Import from clicks, One, 90 days) and its Data Manager
+  connection.
 - Web (`web/`): entry; the live report (the ring climbing from worse to better as probes answer,
   verdict, the one next step, download via print with an optional email, share, recommendations,
   three cards, probe matrix, chain, rubric folded); shared results with the call to action; the
@@ -207,6 +233,7 @@ github.com AT RISK 49; tls-v1-2.badssl.com:1012 EXPOSED 27. 20-530 ms per scan f
    rendered the study's OG image). Show HN still to do, a weekday morning. First day: 104 web
    scans, no engine refusals.
 2. Mail the 27 letters (postal addresses still to be gathered; the letter can now cite the note).
+   Their QR code opens the shared result, which now offers the whole-organization report.
 3. Cloudflare Access on `/metrics`; per-day p50/p95 and the real signals in metrics.
 4. Engine capacity, done for the launch: `scripts/load-test.ts` (tagged rows through the study
    path, deleted afterwards) measured one shared-cpu-1x at 24 simultaneous scans: 6 refused with

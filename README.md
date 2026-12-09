@@ -126,7 +126,7 @@ at once end with a worst-first summary.
 ```
 bunx playwright install chromium     # once: the browser the view tests and the PDF renderer use
 bun run check                        # TypeScript, all three projects
-bun run test                         # 180 tests: engine, edge policy, templates, languages, views in Chromium, renderer
+bun run test                         # 209 tests: engine, edge policy, templates, languages, views in Chromium, renderer
 bun run dev                          # the views on http://127.0.0.1:5180
 ```
 

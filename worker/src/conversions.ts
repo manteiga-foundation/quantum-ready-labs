@@ -1,13 +1,18 @@
-// Conversions for Google Ads: a scan an ad brought. The campaign auto-tags its clicks, so the
-// landing URL carries gclid (gbraid or wbraid on Apple devices). The page holds them in memory and
-// sends them only with the scan view's count, with the page load's random number (web/src/visit.ts),
-// so a page load converts once; the edge keeps one row per page load in `conversions` and drops
-// rows past Google's 90-day click window. Behind Access, the metrics view links Google's
-// click-conversion file and Data Manager events (no email here: the scanner asks for none).
+// Conversions for Google Ads: a scan an ad brought, and a request for the whole-organization report
+// made after one. The campaign auto-tags its clicks, so the landing URL carries gclid (gbraid or
+// wbraid on Apple devices). The page holds them in memory and sends them only with the scan view's
+// count and with the request, with the page load's random number (web/src/visit.ts), so a page load
+// converts once per action; the edge keeps one row per page load and action in `conversions` and
+// drops rows past Google's 90-day click window. Behind Access, the metrics view links Google's
+// click-conversion file and Data Manager events (no email here: Google is told of the click only).
 
 import { visitPath } from './visits';
 
 export const NAME = 'QRL scan started';
+/** A request for the whole-organization report (worker/src/org-requests.ts): the lead. */
+export const ORG_NAME = 'QRL organization scan requested';
+/** Every conversion action, by the exact name it has in Google Ads. */
+export const NAMES = [NAME, ORG_NAME] as const;
 export const RETENTION_DAYS = 90;
 
 export interface Click {
@@ -43,6 +48,21 @@ export function readConversion(body: Record<string, unknown>, headers: Headers, 
     created_at: now,
     name: NAME,
     order_id: `scan-${view}`,
+    ...click,
+    utm_term: typeof body.utm_term === 'string' ? body.utm_term.slice(0, 120) : '',
+    country: (headers.get('cf-ipcountry') ?? '').slice(0, 2),
+  };
+}
+
+/** A request for the whole-organization report carrying a click identifier and the page load's number: one conversion. */
+export function readOrgConversion(body: Record<string, unknown>, headers: Headers, now: number): ConversionRow | null {
+  const click = readClick(body);
+  const view = typeof body.view === 'string' && VIEW.test(body.view) ? body.view : '';
+  if (!view || !(click.gclid || click.gbraid || click.wbraid)) return null;
+  return {
+    created_at: now,
+    name: ORG_NAME,
+    order_id: `org-${view}`,
     ...click,
     utm_term: typeof body.utm_term === 'string' ? body.utm_term.slice(0, 120) : '',
     country: (headers.get('cf-ipcountry') ?? '').slice(0, 2),
@@ -107,7 +127,7 @@ export async function conversionsFeed(request: Request, env: Partial<FeedEnv>): 
   // Data Manager connects one HTTPS source to one conversion action and reads only a path ending
   // .csv: /api/feeds/google-ads/<slug>.csv keeps that action's rows.
   const one = new URL(request.url).pathname.match(ONE_ACTION)?.[1];
-  const action = one ? [NAME].find((name) => actionSlug(name) === one) : undefined;
+  const action = one ? NAMES.find((name) => actionSlug(name) === one) : undefined;
   if (one && !action) return new Response('Not found', { status: 404, headers });
   const rows = (await recentConversions(env as FeedEnv)).filter((r) => !action || r.name === action);
   const body = action ? dataManagerCsv(rows) : clicksCsv(rows);

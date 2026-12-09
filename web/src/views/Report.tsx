@@ -1,13 +1,14 @@
 import { Animator, Animated } from '@arwes/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { Assessment, Findings, NextStepId, NoteId } from '../../../engine/assess';
 import { GROUP_NAMES, type GroupName } from '../../../engine/hello';
-import { subscribe } from '../api';
+import { requestOrgReport, subscribe } from '../api';
 import { Panel } from '../components/Panel';
 import { Ring, stageColor } from '../components/Ring';
 import type { Messages } from '../i18n/en';
 import { HTML_LANG, localePath } from '../i18n/locales';
 import { errorText, useI18n } from '../i18n/react';
+import { offersOrgReport } from '../org-offer';
 import type { ReportState } from '../report-model';
 
 const GOOD = new Set(['protected', 'ready']);
@@ -133,6 +134,8 @@ export function Report({ state, shared, onAnother }: { state: ReportState; share
               </div>
             </Animated>
           </Animator>
+
+          {settled && state.status !== 'error' && offersOrgReport(state.host, a.stage) && <OrgOffer host={state.host ?? ''} scanId={state.shareId} />}
 
           {settled && state.status !== 'error' && (
             <>
@@ -388,6 +391,54 @@ function Rubric({ a }: { a: Assessment }) {
       </p>
       <p className="probe-meta">{r.standards}</p>
     </>
+  );
+}
+
+/** The step after a result: one report for every public host of the organization, for a work email. */
+function OrgOffer({ host, scanId }: { host: string; scanId: string | null }) {
+  const { t, locale } = useI18n();
+  const o = t.report.org;
+  const [email, setEmail] = useState('');
+  const [trap, setTrap] = useState('');
+  const [status, setStatus] = useState<'idle' | 'invalid' | 'sending' | 'failed' | 'sent'>('idle');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const address = email.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) return setStatus('invalid');
+    setStatus('sending');
+    setStatus((await requestOrgReport({ email: address, host, scanId, locale, website: trap })) ? 'sent' : 'failed');
+  };
+  return (
+    <section className="section org-offer" data-testid="org-offer" aria-labelledby="org-title">
+      <h2 id="org-title">{o.title}</h2>
+      {status === 'sent' ? (
+        <p className="org-sent" data-testid="org-sent" role="status">
+          {o.sent(host, email.trim())}
+        </p>
+      ) : (
+        <>
+          <p className="org-body">{o.body(host)}</p>
+          <form className="org-form" onSubmit={submit} noValidate>
+            <label htmlFor="org-email" className="sr-only">
+              {o.email}
+            </label>
+            <input id="org-email" type="email" inputMode="email" autoComplete="email" placeholder={o.placeholder} value={email} onChange={(e) => { setEmail(e.target.value); if (status !== 'sending') setStatus('idle'); }} aria-invalid={status === 'invalid'} aria-describedby="org-note" />
+            <input className="org-trap" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={trap} onChange={(e) => setTrap(e.target.value)} />
+            <button type="submit" className="button" disabled={status === 'sending'}>
+              {status === 'sending' ? o.sending : o.send}
+            </button>
+          </form>
+          {(status === 'invalid' || status === 'failed') && (
+            <p className="alert" role="alert">
+              {status === 'invalid' ? o.invalid : o.failed}
+            </p>
+          )}
+          <p className="notice" id="org-note">
+            {o.note}
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 

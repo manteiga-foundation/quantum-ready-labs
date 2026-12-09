@@ -160,6 +160,18 @@ export const pt: Messages = {
     authPq: 'Esta cadeia já está assinada com um algoritmo pós-quântico.',
     authClassical:
       'Ninguém consegue ainda tornar os certificados da web pública resistentes à computação quântica: a Web PKI não tem raízes pós-quânticas. Uma assinatura não pode ser falsificada retroativamente, então não há risco de coleta aqui. Acompanhe a chegada dos certificados ML-DSA e o roteiro da sua autoridade certificadora.',
+    org: {
+      title: 'Toda a organização',
+      body: (host: string) => `Este resultado cobre um único host. Deixe um e-mail de trabalho e testaremos todos os hosts públicos que encontrarmos da sua organização, a partir de ${host}. Você recebe um único relatório gratuito em até dois dias úteis.`,
+      email: 'E-mail de trabalho',
+      placeholder: 'nome@empresa.com',
+      send: 'Solicitar o relatório',
+      sending: 'Enviando',
+      note: 'Seu endereço é usado para enviar este relatório. Ele não entra em nenhuma lista de e-mails.',
+      invalid: 'Informe um endereço de e-mail válido.',
+      failed: 'Não foi possível enviar a solicitação. Tente novamente em instantes.',
+      sent: (host: string, email: string) => `Solicitado. O relatório, a partir de ${host}, chegará a ${email} em até dois dias úteis.`,
+    },
     technical: 'Detalhes técnicos',
     detailsSummary: 'Cada sonda, a cadeia elo por elo e a rubrica',
     sep: ': ',

@@ -160,6 +160,18 @@ export const fr: Messages = {
     authPq: 'Cette chaîne est déjà signée avec un algorithme post-quantique.',
     authClassical:
       'Personne ne peut encore rendre les certificats du web public résistants à l’ordinateur quantique : la Web PKI n’a pas de racines post-quantiques. Une signature ne peut pas être falsifiée après coup ; il n’y a donc ici aucun risque de collecte. Surveillez l’arrivée des certificats ML-DSA et la feuille de route de votre autorité de certification.',
+    org: {
+      title: 'Toute l’organisation',
+      body: (host: string) => `Ce résultat ne couvre qu’un seul hôte. Laissez une adresse professionnelle et nous testerons tous les hôtes publics que nous trouverons pour votre organisation, à partir de ${host}. Vous recevrez un rapport unique et gratuit sous deux jours ouvrés.`,
+      email: 'Adresse e-mail professionnelle',
+      placeholder: 'nom@entreprise.com',
+      send: 'Demander le rapport',
+      sending: 'Envoi',
+      note: 'Votre adresse sert à vous envoyer ce rapport. Elle n’est ajoutée à aucune liste de diffusion.',
+      invalid: 'Saisissez une adresse e-mail valide.',
+      failed: 'La demande n’a pas pu être envoyée. Veuillez réessayer dans un instant.',
+      sent: (host: string, email: string) => `Demande enregistrée. Le rapport, à partir de ${host}, parviendra à ${email} sous deux jours ouvrés.`,
+    },
     technical: 'Détails techniques',
     detailsSummary: 'Chaque sonde, la chaîne maillon par maillon et la grille de notation',
     sep: '\u00a0: ',

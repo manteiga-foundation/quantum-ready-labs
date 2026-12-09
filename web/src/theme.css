@@ -665,6 +665,95 @@ details.tech summary {
   margin: 10px 0 0;
 }
 
+/* The step after a result: the whole-organization report, one field and one button. */
+.org-offer h2 {
+  margin-bottom: 8px;
+}
+
+.org-offer .org-body,
+.org-offer .org-sent {
+  margin: 0;
+  color: var(--text-dim);
+  text-wrap: pretty;
+}
+
+.org-offer .org-sent {
+  color: var(--text);
+}
+
+.org-form {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.org-form input[type='email'] {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 11px 12px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line-dim);
+  border-radius: var(--radius);
+}
+
+.org-form input[type='email']::placeholder {
+  color: var(--text-faint);
+}
+
+.org-form input[type='email'][aria-invalid='true'] {
+  border-color: var(--stage-exposed);
+}
+
+.org-form .button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The field no person sees or reaches; a script that fills every field fills it. */
+.org-form .org-trap {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.org-offer .alert,
+.org-offer .notice {
+  margin-top: 10px;
+}
+
+@media (max-width: 560px) {
+  .org-form {
+    flex-direction: column;
+  }
+
+  .org-form .button {
+    justify-content: center;
+  }
+}
+
+/* The private list of requests: the kind of address reads at a glance under it. */
+.org-requests .org-sub {
+  font-size: 0.8rem;
+  color: var(--text-faint);
+}
+
+.org-requests .org-kind-match {
+  color: var(--stage-protected);
+}
+
+.org-requests .org-kind-work {
+  color: var(--text-dim);
+}
+
+.org-requests .org-result,
+.org-requests .org-when {
+  white-space: nowrap;
+}
+
 /* Email dialog */
 .dialog-backdrop {
   position: fixed;
@@ -1267,8 +1356,21 @@ details.tech summary {
      the study keeps name, stage, score and links; the hosts table keeps host, stage and score. */
   .study .optional,
   .hosts-table .optional,
-  .hosts-table th.optional {
+  .hosts-table th.optional,
+  .org-requests .optional {
     display: none;
+  }
+
+  /* The requests keep who, which host, the result and when; addresses and hosts wrap. */
+  .org-requests td,
+  .org-requests th {
+    padding: 8px 6px;
+    overflow-wrap: anywhere;
+  }
+
+  .org-requests .org-result,
+  .org-requests .org-when {
+    white-space: normal;
   }
 
   .hosts-table td,
@@ -1357,6 +1459,7 @@ details.tech summary {
   .topbar,
   .footer,
   .actions,
+  .org-offer,
   .dialog-backdrop,
   .status-line,
   details.tech summary {

@@ -162,6 +162,170 @@ describe('view 2: the live report', () => {
   });
 });
 
+describe('the whole-organization report: the step after a result', () => {
+  // A live scan, answered by the edge's stream from a recorded host (no demo flag: the request is posted).
+  const SCAN_ID = 'AbCdEfGhIjKl';
+  async function liveScan(page: Page): Promise<void> {
+    const fixture = (await Bun.file('web/src/fixtures/at-risk.json').json()) as { events: unknown[]; result: unknown };
+    const lines = [...fixture.events, { type: 'result', result: fixture.result }, { type: 'saved', id: SCAN_ID }].map((e) => JSON.stringify(e)).join('\n') + '\n';
+    await page.route('**/api/scan', (route) => route.fulfill({ status: 200, contentType: 'application/x-ndjson', body: lines }));
+    await page.route('**/api/visit', (route) => route.fulfill({ status: 204 }));
+  }
+
+  test('under a finished result: one field for a work email; the request carries the host, the result, the language and the ad that brought the visit', async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await liveScan(page);
+    const posted: Record<string, unknown>[] = [];
+    await page.route('**/api/org-request', async (route) => {
+      posted.push(route.request().postDataJSON());
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+    });
+    await page.goto(`${vite.url}/scan?host=at-risk.example&utm_source=google&utm_medium=cpc&utm_campaign=qrl-search&utm_term=pqc+scanner&gclid=Cj0-org_1`);
+    const offer = page.getByTestId('org-offer');
+    await see(offer.getByRole('heading', { level: 2 }), exact('The whole organization'), 20000);
+    await see(offer, /This result covers one host\./);
+    await see(offer, /starting from at-risk\.example/);
+    await see(offer, /within two business days/);
+    // It sits between the summary's actions and the recommendations, and in the first screen.
+    const tops = (await page.evaluate(`(() => { const top = (s) => document.querySelector(s).getBoundingClientRect(); return { actions: top('.summary .actions').bottom, offer: top('[data-testid="org-offer"]').top, offerBottom: top('[data-testid="org-offer"]').bottom, rec: top('.recommendations').top }; })()`)) as { actions: number; offer: number; offerBottom: number; rec: number };
+    expect(tops.offer).toBeGreaterThan(tops.actions);
+    expect(tops.rec).toBeGreaterThan(tops.offerBottom);
+    expect(tops.offerBottom).toBeLessThanOrEqual(900);
+    const field = offer.getByRole('textbox', { name: 'Work email' });
+    const send = offer.getByRole('button', { name: 'Request the report' });
+    // Not an address: said in place, nothing posted. Enter works as the button does.
+    await field.fill('not-an-address');
+    await field.press('Enter');
+    await see(offer.getByRole('alert'), exact('Enter a valid email address.'));
+    expect(posted.length).toBe(0);
+    await field.fill('Ana.Silva@bank.example');
+    await send.click();
+    await see(offer.getByTestId('org-sent'), /The report, starting from at-risk\.example, will reach Ana\.Silva@bank\.example within two business days\./);
+    expect(await offer.getByRole('textbox').count()).toBe(0);
+    expect(posted.length).toBe(1);
+    expect(posted[0]).toMatchObject({ email: 'Ana.Silva@bank.example', host: 'at-risk.example', scanId: SCAN_ID, locale: 'en', website: '', utm_source: 'google', utm_medium: 'cpc', utm_campaign: 'qrl-search', utm_term: 'pqc scanner', gclid: 'Cj0-org_1' });
+    expect(String(posted[0].view)).toMatch(/^[0-9a-f]{24}$/);
+    // Nothing is kept in the browser.
+    expect(await page.evaluate('localStorage.length + sessionStorage.length + document.cookie.length')).toBe(0);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  test('a request the edge could not take says so and keeps the field; a visit no ad brought sends no click identifier', async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' });
+    const page = await context.newPage();
+    await liveScan(page);
+    const posted: Record<string, unknown>[] = [];
+    let status = 429;
+    await page.route('**/api/org-request', async (route) => {
+      posted.push(route.request().postDataJSON());
+      await route.fulfill({ status, contentType: 'application/json', body: status === 200 ? '{"ok":true}' : '{"error":"Too many requests","code":"rate"}' });
+    });
+    await page.goto(`${vite.url}/scan?host=at-risk.example`);
+    const offer = page.getByTestId('org-offer');
+    await see(offer.getByRole('heading', { level: 2 }), undefined, 20000);
+    await offer.getByRole('textbox').fill('ana@bank.example');
+    await offer.getByRole('button').click();
+    await see(offer.getByRole('alert'), exact('The request could not be sent. Please try again in a moment.'));
+    expect(await offer.getByRole('textbox').inputValue()).toBe('ana@bank.example');
+    status = 200;
+    await offer.getByRole('button').click();
+    await see(offer.getByTestId('org-sent'));
+    expect(posted.length).toBe(2);
+    expect(Object.keys(posted[1])).not.toContain('gclid');
+    expect(Object.keys(posted[1])).not.toContain('view');
+    await context.close();
+  });
+
+  test('an emulated scan shows the offer and posts nothing; a shared result offers it too; an address, and paper, do not', async () => {
+    const { page, errors } = await open('/scan?host=protected.example&demo=protected');
+    let posts = 0;
+    await page.route('**/api/org-request', async (route) => {
+      posts++;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+    });
+    const offer = page.getByTestId('org-offer');
+    await see(offer.getByRole('heading', { level: 2 }), undefined, 20000);
+    await offer.getByRole('textbox').fill('ana@bank.example');
+    await offer.getByRole('button').click();
+    await see(offer.getByTestId('org-sent'));
+    expect(posts).toBe(0);
+    // On paper the report is the result alone.
+    await page.emulateMedia({ media: 'print' });
+    expect(await offer.isVisible()).toBe(false);
+    await page.emulateMedia({ media: 'screen' });
+    // A shared result: the reader may be the organization the letter went to.
+    await page.goto(`${vite.url}/r/demo-exposed`);
+    await see(page.getByTestId('org-offer').getByRole('heading', { level: 2 }), exact('The whole organization'), 20000);
+    // An address has no organization to look up.
+    await page.goto(`${vite.url}/scan?host=203.0.113.7&demo=protected`);
+    await see(page.getByTestId('next-step'), undefined, 20000);
+    expect(await page.getByTestId('org-offer').count()).toBe(0);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('on a phone, in every language, the offer reads in that language and nothing overflows', async () => {
+    const titles: Record<string, string> = {};
+    for (const prefix of ['', '/es', '/pt', '/fr', '/de', '/ja']) {
+      const { page } = await open(`${prefix}/scan?host=exposed.example&demo=exposed`, { width: 390, height: 844 });
+      const offer = page.getByTestId('org-offer');
+      await see(offer.getByRole('heading', { level: 2 }), undefined, 20000);
+      titles[prefix] = ((await offer.getByRole('heading', { level: 2 }).textContent()) ?? '').trim();
+      const fit = (await page.evaluate(`(() => { const o = document.querySelector('[data-testid="org-offer"]'); const edge = (e) => e.getBoundingClientRect(); const right = Math.max(...[...o.querySelectorAll('input[type=email], button, p, h2')].map((e) => edge(e).right)); return { right, limit: edge(o).right, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()`)) as { right: number; limit: number; overflow: number };
+      expect({ prefix, inside: fit.right <= fit.limit + 0.5, overflow: fit.overflow <= 0 }).toEqual({ prefix, inside: true, overflow: true });
+      // The field and the button are a finger tall.
+      const heights = (await page.evaluate(`[...document.querySelectorAll('[data-testid="org-offer"] input[type=email], [data-testid="org-offer"] button')].map((e) => Math.round(e.getBoundingClientRect().height))`)) as number[];
+      expect({ prefix, tall: heights.every((h) => h >= 44) }).toEqual({ prefix, tall: true });
+      await page.context().close();
+    }
+    expect(titles['']).toBe('The whole organization');
+    expect(new Set(Object.values(titles)).size).toBe(6);
+  });
+
+  test('the private metrics view lists the requests: who, of which domain, from which result, brought by what', async () => {
+    const { page, errors } = await open('/metrics?demo=1');
+    await see(page.getByRole('heading', { name: 'Organization report requests' }));
+    await see(page.getByTestId('metric-org-requests'), /\d/);
+    const rows = page.getByTestId('org-request-row');
+    expect(await rows.count()).toBeGreaterThanOrEqual(3);
+    const first = rows.first();
+    await see(first.getByTestId('org-email'), /@/);
+    await see(first.getByTestId('org-kind'), /Host's domain|Work address|Free provider/);
+    // The address opens a message; the host opens the result the request was made under.
+    expect(await first.getByTestId('org-email').getByRole('link').getAttribute('href')).toMatch(/^mailto:[^@]+@/);
+    expect(await first.locator('a[href^="/r/"]').getAttribute('href')).toMatch(/^\/r\/[A-Za-z0-9_-]{12}$/);
+    await see(first, /EXPOSED|AT RISK|PROTECTED|READY/);
+    await see(first, /\d{4}-\d{2}-\d{2}/);
+    // The three kinds of address are told apart, and an ad's keyword shows where there was one.
+    const kinds = await page.getByTestId('org-kind').allTextContents();
+    expect(new Set(kinds.map((k) => k.trim()))).toEqual(new Set(["Host's domain", 'Work address', 'Free provider']));
+    await see(rows.filter({ hasText: 'google' }).first().getByTestId('org-from'), /google · pqc scanner/);
+    // Short cells stay on one line: the result and the day are read down the column.
+    const lines = (await page.evaluate(`[...document.querySelectorAll('[data-testid="org-request-row"]')].map((r) => { const text = (s) => { const range = document.createRange(); range.selectNodeContents(r.querySelector(s)); return range.getBoundingClientRect().height; }; return Math.max(text('[data-testid="org-result"]'), text('[data-testid="org-email"] a')); })`)) as number[];
+    expect(Math.max(...lines)).toBeLessThan(30);
+    // The list sits above the hosts table: it is the first thing read after the counts and trends.
+    const order = (await page.evaluate(`[...document.querySelectorAll('.metrics h2')].map((h) => h.textContent)`)) as string[];
+    expect(order.indexOf('Organization report requests')).toBeLessThan(order.indexOf('Hosts tested'));
+    // No table wider than its wrap at 1440.
+    const wide = (await page.evaluate(`(() => { const t = document.querySelector('[data-testid="org-request-row"]').closest('.table-wrap'); return t.scrollWidth - t.clientWidth; })()`)) as number;
+    expect(wide).toBeLessThanOrEqual(0);
+    expect(errors).toEqual([]);
+    await page.context().close();
+    // On a phone the list keeps who (with the kind of address), which host, the result and when, and does not scroll sideways.
+    const phone = await open('/metrics?demo=1', { width: 390, height: 844 });
+    await see(phone.page.getByTestId('org-request-row').first());
+    const narrow = (await phone.page.evaluate(`(() => { const t = document.querySelector('[data-testid="org-request-row"]').closest('.table-wrap'); return t.scrollWidth - t.clientWidth; })()`)) as number;
+    expect(narrow).toBeLessThanOrEqual(0);
+    expect(await phone.page.getByTestId('org-kind').first().isVisible()).toBe(true);
+    expect(await phone.page.getByTestId('org-from').first().isVisible()).toBe(false);
+    await phone.page.context().close();
+  });
+});
+
 describe('view 3: the private metrics view', () => {
   test('counts first, trends second, failures third, from emulated data', async () => {
     const { page, errors } = await open('/metrics?demo=1');

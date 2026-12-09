@@ -9,7 +9,8 @@ import { splitPath } from '../../web/src/i18n/locales';
 import { STUDY_META, studyPreview } from '../../web/src/study-model';
 import { localizePage, sitemapXml } from './locale-page';
 import { readVisit, summarizeVisits, visitCounts } from './visits';
-import { isFeedPath, RETENTION_DAYS, clicksCsv, conversionsFeed, dataManagerEvents, readConversion, recentConversions } from './conversions';
+import { isFeedPath, RETENTION_DAYS, clicksCsv, conversionsFeed, dataManagerEvents, readConversion, readOrgConversion, recentConversions } from './conversions';
+import { orgRequestView, readOrgRequest, storeOrgRequest, type OrgRequestRow } from './org-requests';
 import { addressesFromDoh, decideRateLimit, escapeAttr, isFresh, newShareId, previewFor, scanError, studyClient, type RateKind } from './policy';
 
 export interface Env {
@@ -322,6 +323,7 @@ async function api(pathname: string, request: Request, env: Env, ctx: ExecutionC
   if (pdf && request.method === 'GET') return reportPdfRoute(pdf[1], request, env, ctx);
   if (pathname === '/api/metrics' && request.method === 'GET') return metricsRoute(request, env);
   if (pathname === '/api/subscribe' && request.method === 'POST') return subscribeRoute(request, env);
+  if (pathname === '/api/org-request' && request.method === 'POST') return orgRequestRoute(request, env, ctx);
   if (pathname === '/api/visit' && request.method === 'POST') return visitRoute(request, env, ctx);
   if (isFeedPath(pathname) && request.method === 'GET') return conversionsFeed(request, env);
   if (pathname === '/api/health') return json({ ok: true });
@@ -522,6 +524,11 @@ async function metricsRoute(request: Request, env: Env): Promise<Response> {
   const medianScore = scores.results.length ? scores.results[Math.floor(scores.results.length / 2)].score : 0;
   const countryCount = await env.DB.prepare("SELECT COUNT(DISTINCT country) AS n FROM scans WHERE created_at >= ? AND client = 'web' AND country IS NOT NULL").bind(since).first<{ n: number }>();
   const subscriptions = await env.DB.prepare('SELECT email, host, created_at AS createdAt FROM subscriptions ORDER BY created_at DESC LIMIT 200').all<{ email: string; host: string; createdAt: number }>();
+  // Requests for the whole-organization report, newest first, each with the result it was made under.
+  const orgRequests = await env.DB.prepare(
+    `SELECT r.created_at, r.email, r.host, r.scan_id, r.locale, r.country, r.utm_source, r.utm_medium, r.utm_campaign, r.utm_term, s.stage AS stage, s.score AS score
+     FROM org_requests r LEFT JOIN scans s ON s.id = r.scan_id ORDER BY r.created_at DESC LIMIT 200`,
+  ).all<OrgRequestRow & { stage: string | null; score: number | null }>();
   const visits = summarizeVisits(await visitCounts(env.DB, since), new Date(now), 30);
   const ports = await env.DB.prepare("SELECT detail, COUNT(*) AS n FROM failures WHERE reason = 'Port not allowed' AND created_at >= ? GROUP BY detail ORDER BY n DESC LIMIT 5").bind(since).all<{ detail: string; n: number }>();
 
@@ -558,6 +565,7 @@ async function metricsRoute(request: Request, env: Env): Promise<Response> {
     failures: failures.results,
     hosts: hosts.results.map((h) => ({ ...h, lastAt: new Date(h.lastAt).toISOString() })),
     subscriptions: subscriptions.results.map((r) => ({ email: r.email, host: r.host, createdAt: new Date(r.createdAt).toISOString() })),
+    orgRequests: orgRequests.results.map(orgRequestView),
     studies: studies.results.map((st) => ({
       study: st.study,
       scans: st.scans,
@@ -588,5 +596,37 @@ async function subscribeRoute(request: Request, env: Env): Promise<Response> {
   if (typeof body.email !== 'string' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email) || body.email.length > 254) return json({ error: 'A valid email is required.' }, 400);
   if (typeof body.host !== 'string' || body.host.length > 260) return json({ error: 'host is required' }, 400);
   await env.DB.prepare('INSERT INTO subscriptions (email, host, created_at) VALUES (?, ?, ?)').bind(body.email.toLowerCase(), body.host, Date.now()).run();
+  return json({ ok: true });
+}
+
+/**
+ * A request for the whole-organization report, left under a finished result. Kept, never answered
+ * by the edge: a person prepares the report and sends it. When an ad brought the page, the request
+ * is also one conversion for Google Ads (the click identifier only, never the address).
+ */
+async function orgRequestRoute(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return json({ error: 'The request body must be JSON.' }, 400);
+  }
+  const now = Date.now();
+  const read = readOrgRequest(body, request.headers, now);
+  if (!read.ok) return json({ error: read.error, code: read.code }, 400);
+  if (!read.row) return json({ ok: true });
+  const limit = await rateCheck(env, 'request', clientIp(request));
+  if (!limit.allowed) return json({ error: 'Too many requests from your address. Please wait a few minutes.', code: 'rate' }, 429, { 'retry-after': String(limit.retryAfterS) });
+  const kept = await storeOrgRequest(env.DB, read.row);
+  const c = kept === 'stored' ? readOrgConversion(body, request.headers, now) : null;
+  if (c) {
+    ctx.waitUntil(
+      env.DB.prepare('INSERT OR IGNORE INTO conversions (created_at, name, order_id, gclid, gbraid, wbraid, utm_term, country) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(c.created_at, c.name, c.order_id, c.gclid, c.gbraid, c.wbraid, c.utm_term, c.country)
+        .run()
+        .then(() => {})
+        .catch(() => {}),
+    );
+  }
   return json({ ok: true });
 }

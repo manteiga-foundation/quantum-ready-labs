@@ -160,6 +160,18 @@ export const de: Messages = {
     authPq: 'Diese Kette ist bereits mit einem Post-Quanten-Algorithmus signiert.',
     authClassical:
       'Zertifikate im öffentlichen Web kann derzeit niemand quantensicher machen: Die Web-PKI hat keine Post-Quanten-Wurzeln. Eine Signatur lässt sich nicht nachträglich fälschen, daher besteht hier kein Risiko durch Sammeln. Beobachten Sie ML-DSA-Zertifikate und die Roadmap Ihrer Zertifizierungsstelle.',
+    org: {
+      title: 'Die gesamte Organisation',
+      body: (host: string) => `Dieses Ergebnis betrifft einen einzelnen Host. Hinterlassen Sie eine geschäftliche E-Mail-Adresse, und wir prüfen jeden öffentlichen Host Ihrer Organisation, den wir finden, ausgehend von ${host}. Sie erhalten innerhalb von zwei Werktagen einen kostenlosen Bericht.`,
+      email: 'Geschäftliche E-Mail-Adresse',
+      placeholder: 'name@unternehmen.de',
+      send: 'Bericht anfordern',
+      sending: 'Wird gesendet',
+      note: 'Ihre Adresse wird verwendet, um Ihnen diesen Bericht zu senden. Sie wird in keinen Verteiler aufgenommen.',
+      invalid: 'Geben Sie eine gültige E-Mail-Adresse ein.',
+      failed: 'Die Anfrage konnte nicht gesendet werden. Bitte versuchen Sie es gleich noch einmal.',
+      sent: (host: string, email: string) => `Angefordert. Der Bericht, ausgehend von ${host}, erreicht ${email} innerhalb von zwei Werktagen.`,
+    },
     technical: 'Technische Details',
     detailsSummary: 'Jede Probe, die Kette Glied für Glied und das Bewertungsschema',
     sep: ': ',

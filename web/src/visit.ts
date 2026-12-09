@@ -27,8 +27,9 @@ function campaignTags(): Tags {
 }
 
 /** Google's click identifiers on the landing URL (gclid; gbraid or wbraid on Apple devices), read
- * once when the page loads and held in memory, only those present. They ride only with the scan
- * view's count, which is the conversion Google Ads is told about (worker/src/conversions.ts). */
+ * once when the page loads and held in memory, only those present. They ride with the scan view's
+ * count and with a request for the whole-organization report, the two conversions Google Ads is
+ * told about (worker/src/conversions.ts); the landing count never carries them. */
 const CLICK_ID = /^[A-Za-z0-9._~-]{1,512}$/;
 const CLICK: Partial<Record<'gclid' | 'gbraid' | 'wbraid', string>> =
   typeof location === 'undefined'
@@ -41,6 +42,12 @@ const CLICK: Partial<Record<'gclid' | 'gbraid' | 'wbraid', string>> =
       );
 /** The page load's random number: the conversion's order id, so a page load converts once. Memory only. */
 const VIEW = typeof crypto !== 'undefined' ? [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('') : '';
+
+/** What an ad left with this page load, for a request made on it: the landing page's campaign tags,
+ * and Google's click identifiers with the page load's number when an ad brought the visit. */
+export function adContext(): Record<string, string> {
+  return { ...campaignTags(), ...(Object.keys(CLICK).length ? { ...CLICK, view: VIEW } : {}) };
+}
 
 /** Counts one visit. Best effort, never retried; the private metrics view is not counted. */
 export function countVisit(locale: string): void {

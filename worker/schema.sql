@@ -53,6 +53,24 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   created_at INTEGER NOT NULL
 );
 
+-- Requests for the whole-organization report (9 December 2026): the address someone left under a
+-- finished result, the host the report starts from, the result it was made under, the language and
+-- where the visit came from. A person prepares and sends the report; the edge sends nothing.
+CREATE TABLE IF NOT EXISTS org_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at INTEGER NOT NULL,
+  email TEXT NOT NULL,
+  host TEXT NOT NULL,
+  scan_id TEXT NOT NULL DEFAULT '',
+  locale TEXT NOT NULL DEFAULT 'en',
+  country TEXT NOT NULL DEFAULT '',
+  utm_source TEXT NOT NULL DEFAULT '',
+  utm_medium TEXT NOT NULL DEFAULT '',
+  utm_campaign TEXT NOT NULL DEFAULT '',
+  utm_term TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS org_requests_created_at ON org_requests (created_at);
+
 -- One row per page view, counted by the page after it loads. No cookie, no address, no id; the
 -- path is the view (never the host scanned or the share id). The metrics view reads visits per day.
 CREATE TABLE IF NOT EXISTS visits (

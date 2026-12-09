@@ -160,6 +160,18 @@ export const es: Messages = {
     authPq: 'Esta cadena ya está firmada con un algoritmo poscuántico.',
     authClassical:
       'Nadie puede hacer todavía que los certificados de la web pública sean resistentes a la computación cuántica: la Web PKI no tiene raíces poscuánticas. Una firma no puede falsificarse de forma retroactiva, así que aquí no hay riesgo de recolección. Siga la llegada de los certificados ML-DSA y la hoja de ruta de su autoridad de certificación.',
+    org: {
+      title: 'Toda la organización',
+      body: (host: string) => `Este resultado corresponde a un solo host. Deje un correo de trabajo y analizaremos todos los hosts públicos que encontremos de su organización, a partir de ${host}. Recibirá un único informe gratuito en un plazo de dos días hábiles.`,
+      email: 'Correo de trabajo',
+      placeholder: 'nombre@empresa.com',
+      send: 'Solicitar el informe',
+      sending: 'Enviando',
+      note: 'Su dirección se usa para enviarle este informe. No se añade a ninguna lista de correo.',
+      invalid: 'Introduzca una dirección de correo válida.',
+      failed: 'No se pudo enviar la solicitud. Inténtelo de nuevo en un momento.',
+      sent: (host: string, email: string) => `Solicitado. El informe, a partir de ${host}, llegará a ${email} en un plazo de dos días hábiles.`,
+    },
     technical: 'Detalles técnicos',
     detailsSummary: 'Cada sonda, la cadena eslabón por eslabón y la rúbrica',
     sep: ': ',

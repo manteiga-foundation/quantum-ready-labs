@@ -11,6 +11,8 @@ export const RATE_LIMITS = {
   caller: { max: 20, windowS: 600 },
   /** Per target host: nobody gets to hammer a third party through us. */
   host: { max: 6, windowS: 600 },
+  /** Per caller: requests for the whole-organization report (a form that writes a row). */
+  request: { max: 5, windowS: 600 },
 } as const;
 
 export type RateKind = keyof typeof RATE_LIMITS;

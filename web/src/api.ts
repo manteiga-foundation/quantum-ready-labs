@@ -6,6 +6,7 @@ import { demoMetrics, SCAN_FIXTURES, type MetricsData } from './fixtures';
 import type { ScanErrorCode, ScanErrorParams } from './i18n/en';
 import { pacer } from './pace';
 import type { StreamEvent } from './report-model';
+import { adContext } from './visit';
 
 export function demoName(): string | null {
   const demo = new URLSearchParams(window.location.search).get('demo');
@@ -150,4 +151,16 @@ export async function subscribe(email: string, host: string): Promise<boolean> {
   if (demoName()) return true;
   const res = await fetch('/api/subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, host }) });
   return res.ok;
+}
+
+/** Asks for the whole-organization report: the address, the host the result was for, the result,
+ *  the language, and what an ad left with this page load. `website` is the field no person sees. */
+export async function requestOrgReport(request: { email: string; host: string; scanId: string | null; locale: string; website: string }): Promise<boolean> {
+  if (demoName()) return true;
+  try {
+    const res = await fetch('/api/org-request', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, scanId: request.scanId ?? '', ...adContext() }) });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }

@@ -3,7 +3,7 @@ import { STAGE_LABEL } from '../../../engine/assess';
 import { loadMetrics } from '../api';
 import { Panel } from '../components/Panel';
 import { HostsTable } from '../components/HostsTable';
-import type { MetricsData } from '../fixtures';
+import type { MetricsData, OrgRequestView } from '../fixtures';
 
 const STAGES = ['exposed', 'at-risk', 'protected', 'ready'] as const;
 
@@ -161,6 +161,58 @@ export function Metrics() {
       )}
 
       <section className="section">
+        <h2>Organization report requests</h2>
+        <p className="notice">
+          Addresses left under a result, asking for one report on every public host of the organization. Nothing is sent by the site: each is prepared and answered by hand, within two business days. <span className="mono" data-testid="metric-org-requests">{(data.orgRequests ?? []).length}</span> so far.
+        </p>
+        <div className="table-wrap">
+          <table className="table org-requests">
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Host</th>
+                <th>Result</th>
+                <th className="optional">Came from</th>
+                <th>When</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data.orgRequests ?? []).map((r, i) => (
+                <tr key={`${r.email}-${r.host}-${i}`} data-testid="org-request-row">
+                  <td>
+                    <div className="mono" data-testid="org-email">
+                      <a href={`mailto:${r.email}`}>{r.email}</a>
+                    </div>
+                    <div data-testid="org-kind" className={`org-sub org-kind-${r.kind}`}>
+                      {ORG_KIND[r.kind]}
+                    </div>
+                  </td>
+                  <td className="mono">{r.scanId ? <a href={`/r/${r.scanId}`}>{r.host}</a> : r.host}</td>
+                  <td className="mono org-result" data-testid="org-result" style={r.stage && r.stage in STAGE_LABEL ? { color: `var(--stage-${r.stage})` } : undefined}>
+                    {r.stage && r.stage in STAGE_LABEL ? `${STAGE_LABEL[r.stage as keyof typeof STAGE_LABEL]} ${r.score ?? ''}` : <span className="dim">not kept</span>}
+                  </td>
+                  <td className="optional dim" data-testid="org-from">
+                    <div>{r.source ? `${r.source}${r.term ? ` · ${r.term}` : ''}` : 'Direct'}</div>
+                    <div className="org-sub">
+                      {r.country || '-'} · {r.locale}
+                    </div>
+                  </td>
+                  <td className="dim org-when">{r.createdAt.slice(0, 16).replace('T', ' ')}</td>
+                </tr>
+              ))}
+              {(data.orgRequests ?? []).length === 0 && (
+                <tr>
+                  <td colSpan={5} className="dim">
+                    No requests yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="section">
         <h2>Hosts tested</h2>
         <HostsTable hosts={data.hosts} generatedAt={data.generatedAt} />
       </section>
@@ -311,6 +363,9 @@ export function Metrics() {
     </main>
   );
 }
+
+/** The address against the host it was left under, in the list reader's words. */
+const ORG_KIND: Record<OrgRequestView['kind'], string> = { match: "Host's domain", work: 'Work address', free: 'Free provider' };
 
 function Count({ label, value, testId }: { label: string; value: number | string; testId?: string }) {
   return (

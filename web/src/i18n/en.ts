@@ -145,6 +145,20 @@ export const en = {
     authPq: 'This chain is already signed with a post-quantum algorithm.',
     authClassical:
       "Certificates on the public web cannot yet be made quantum-safe by anyone: the Web PKI has no post-quantum roots. A signature cannot be forged retroactively, so there is no harvest-now risk here. Watch for ML-DSA certificates and your certificate authority's roadmap.",
+    /** The step after a result: one report for every public host of the organization, for a work email
+     *  (the request is kept; a person prepares the report and sends it). */
+    org: {
+      title: 'The whole organization',
+      body: (host: string) => `This result covers one host. Leave a work email and we will test every public host we can find for your organization, starting from ${host}. You receive one free report within two business days.`,
+      email: 'Work email',
+      placeholder: 'name@company.com',
+      send: 'Request the report',
+      sending: 'Sending',
+      note: 'Your address is used to send you this report. It joins no mailing list.',
+      invalid: 'Enter a valid email address.',
+      failed: 'The request could not be sent. Please try again in a moment.',
+      sent: (host: string, email: string) => `Requested. The report, starting from ${host}, will reach ${email} within two business days.`,
+    },
     technical: 'Technical details',
     detailsSummary: 'Every probe, the chain link by link, and the rubric',
     /** Between a label and its value in the cards ("TLS 1.3: available"). */
