@@ -59,7 +59,7 @@ slice that changes it; `AGENTS.md` stays the contract.
   that day), the 30-day count takes the tile Cache hits had (216), and Hosts tested lists every
   host ever tested (116), no longer the last 30 days and 300 rows. Tests 193.
 - The whole-organization report (9 December 2026, the maintainer: the step from a scan to a
-  conversation; built, NOT deployed). Under any assessed result for a host name (never for an
+  conversation; deployed the same day, version d1319f0b). Under any assessed result for a host name (never for an
   address or an unreachable host; `web/src/org-offer.ts`), under the score in the left column,
   the page asks "Is your whole organization ready?" and offers one report on every public host of
   the organization for a work email: the question, the paragraph, one field, one button, one
@@ -87,10 +87,16 @@ slice that changes it; `AGENTS.md` stays the contract.
   stage and score, where the visit came from with the ad's keyword, when. An emulated scan
   (`?demo=`) shows the offer and posts nothing. Tests 209 (org-requests 10, web 5, the feed 1).
   Checked on the local edge (`wrangler dev`, local D1): stored, repeated, refused (address, host,
-  body), trapped, the conversion once, the metrics answer; the rows deleted. To go live, in this
-  order: re-run `worker/schema.sql` against the remote database, deploy the edge, then in Google
-  Ads create the action by its exact name (Import from clicks, One, 90 days) and its Data Manager
-  connection.
+  body), trapped, the conversion once, the metrics answer; the rows deleted. Live (9 December):
+  `worker/schema.sql` re-run against the remote database (table and index present), then the
+  edge deployed. Checked live: the served script carries the question; a tagged request was
+  stored with its country and keyword and made one conversion, its repeat made none, a bad
+  address and an IP answered 400, the trap kept nothing; in Chromium at 1440 the block sits under
+  the score, a request from the page was stored with the result's id and the page showed the
+  confirmation; at 390 nothing overflows; the new feed answers 401 without the password. The
+  selftest rows deleted (2 requests, 1 conversion, 2 visits). Still to do, on the maintainer's
+  word: in Google Ads create the action by its exact name (Import from clicks, One, 90 days) and
+  its Data Manager connection.
 - Web (`web/`): entry; the live report (the ring climbing from worse to better as probes answer,
   verdict, the one next step, download via print with an optional email, share, recommendations,
   three cards, probe matrix, chain, rubric folded); shared results with the call to action; the
