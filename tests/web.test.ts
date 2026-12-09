@@ -185,15 +185,32 @@ describe('the whole-organization report: the step after a result', () => {
     });
     await page.goto(`${vite.url}/scan?host=at-risk.example&utm_source=google&utm_medium=cpc&utm_campaign=qrl-search&utm_term=pqc+scanner&gclid=Cj0-org_1`);
     const offer = page.getByTestId('org-offer');
-    await see(offer.getByRole('heading', { level: 2 }), exact('The whole organization'), 20000);
+    await see(offer.getByRole('heading', { level: 2 }), exact('Is your whole organization ready?'), 20000);
     await see(offer, /This result covers one host\./);
     await see(offer, /starting from at-risk\.example/);
     await see(offer, /within two business days/);
-    // It sits between the summary's actions and the recommendations, and in the first screen.
-    const tops = (await page.evaluate(`(() => { const top = (s) => document.querySelector(s).getBoundingClientRect(); return { actions: top('.summary .actions').bottom, offer: top('[data-testid="org-offer"]').top, offerBottom: top('[data-testid="org-offer"]').bottom, rec: top('.recommendations').top }; })()`)) as { actions: number; offer: number; offerBottom: number; rec: number };
-    expect(tops.offer).toBeGreaterThan(tops.actions);
-    expect(tops.rec).toBeGreaterThan(tops.offerBottom);
-    expect(tops.offerBottom).toBeLessThanOrEqual(900);
+    // It sits under the score, in the left column, away from the summary's buttons: the recommendations follow
+    // those directly. The field and its button are in the first screen at 1440x900 and at 1280x800.
+    const place = () =>
+      page.evaluate(`(() => { const b = (s) => document.querySelector(s).getBoundingClientRect(); const o = b('[data-testid="org-offer"]'); return { inAside: !!document.querySelector('.report .aside [data-testid="org-offer"]'), statusBottom: b('.status-line').bottom, top: o.top, left: o.left, right: o.right, ringLeft: b('[data-testid="ring"]').left, mainLeft: b('.report .main').left, actionsBottom: b('.summary .actions').bottom, recTop: b('.recommendations').top, buttonBottom: b('[data-testid="org-offer"] button').bottom, fieldWidth: b('[data-testid="org-offer"] input[type=email]').width }; })()`) as Promise<Record<string, number> & { inAside: boolean }>;
+    const at1440 = await place();
+    expect(at1440.inAside).toBe(true);
+    expect(at1440.top).toBeGreaterThan(at1440.statusBottom);
+    expect(at1440.right).toBeLessThanOrEqual(at1440.mainLeft);
+    expect(at1440.recTop - at1440.actionsBottom).toBeLessThan(60);
+    expect(at1440.fieldWidth).toBeGreaterThanOrEqual(240);
+    expect(at1440.buttonBottom).toBeLessThanOrEqual(900);
+    // The host stays in one piece with its full stop: a name with a hyphen would break at it in the narrow column.
+    const hostBox = await offer.locator('.org-host').boundingBox();
+    expect(((await offer.locator('.org-host').textContent()) ?? '').trim()).toBe('at-risk.example.');
+    expect(hostBox!.height).toBeLessThan(30);
+    // The column follows the reading while it fits the window; in a shorter window it scrolls with the page.
+    const asidePosition = () => page.evaluate(`getComputedStyle(document.querySelector('.report .aside')).position`);
+    expect(await asidePosition()).toBe('sticky');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    expect((await place()).buttonBottom).toBeLessThanOrEqual(800);
+    expect(await asidePosition()).toBe('static');
+    await page.setViewportSize({ width: 1440, height: 900 });
     const field = offer.getByRole('textbox', { name: 'Work email' });
     const send = offer.getByRole('button', { name: 'Request the report' });
     // Not an address: said in place, nothing posted. Enter works as the button does.
@@ -259,7 +276,7 @@ describe('the whole-organization report: the step after a result', () => {
     await page.emulateMedia({ media: 'screen' });
     // A shared result: the reader may be the organization the letter went to.
     await page.goto(`${vite.url}/r/demo-exposed`);
-    await see(page.getByTestId('org-offer').getByRole('heading', { level: 2 }), exact('The whole organization'), 20000);
+    await see(page.getByTestId('org-offer').getByRole('heading', { level: 2 }), exact('Is your whole organization ready?'), 20000);
     // An address has no organization to look up.
     await page.goto(`${vite.url}/scan?host=203.0.113.7&demo=protected`);
     await see(page.getByTestId('next-step'), undefined, 20000);
@@ -282,7 +299,16 @@ describe('the whole-organization report: the step after a result', () => {
       expect({ prefix, tall: heights.every((h) => h >= 44) }).toEqual({ prefix, tall: true });
       await page.context().close();
     }
-    expect(titles['']).toBe('The whole organization');
+    expect(titles['']).toBe('Is your whole organization ready?');
+    // On a phone the score comes first, then the verdict and the recommendations, then the question, then the details.
+    const { page } = await open('/scan?host=at-risk.example&demo=at-risk', { width: 390, height: 844 });
+    await see(page.getByTestId('org-offer').getByRole('heading', { level: 2 }), undefined, 20000);
+    const order = (await page.evaluate(`(() => { const y = (s) => document.querySelector(s).getBoundingClientRect(); return { ringBottom: y('[data-testid="ring"]').bottom, summaryTop: y('[data-testid="summary"]').top, recBottom: y('.recommendations').bottom, offerTop: y('[data-testid="org-offer"]').top, offerBottom: y('[data-testid="org-offer"]').bottom, techTop: y('details.tech').top, ringCentre: (y('[data-testid="ring"]').left + y('[data-testid="ring"]').right) / 2 }; })()`)) as Record<string, number>;
+    expect(order.summaryTop).toBeGreaterThanOrEqual(order.ringBottom);
+    expect(order.offerTop).toBeGreaterThanOrEqual(order.recBottom);
+    expect(order.techTop).toBeGreaterThan(order.offerBottom);
+    expect(Math.abs(order.ringCentre - 195)).toBeLessThanOrEqual(1);
+    await page.context().close();
     expect(new Set(Object.values(titles)).size).toBe(6);
   });
 

@@ -145,10 +145,10 @@ export const en = {
     authPq: 'This chain is already signed with a post-quantum algorithm.',
     authClassical:
       "Certificates on the public web cannot yet be made quantum-safe by anyone: the Web PKI has no post-quantum roots. A signature cannot be forged retroactively, so there is no harvest-now risk here. Watch for ML-DSA certificates and your certificate authority's roadmap.",
-    /** The step after a result: one report for every public host of the organization, for a work email
-     *  (the request is kept; a person prepares the report and sends it). */
+    /** The question under the score: one report for every public host of the organization, for a
+     *  work email (the request is kept; a person prepares the report and sends it). */
     org: {
-      title: 'The whole organization',
+      title: 'Is your whole organization ready?',
       body: (host: string) => `This result covers one host. Leave a work email and we will test every public host we can find for your organization, starting from ${host}. You receive one free report within two business days.`,
       email: 'Work email',
       placeholder: 'name@company.com',

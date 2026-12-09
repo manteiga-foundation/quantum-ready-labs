@@ -161,7 +161,7 @@ export const es: Messages = {
     authClassical:
       'Nadie puede hacer todavía que los certificados de la web pública sean resistentes a la computación cuántica: la Web PKI no tiene raíces poscuánticas. Una firma no puede falsificarse de forma retroactiva, así que aquí no hay riesgo de recolección. Siga la llegada de los certificados ML-DSA y la hoja de ruta de su autoridad de certificación.',
     org: {
-      title: 'Toda la organización',
+      title: '¿Está lista toda su organización?',
       body: (host: string) => `Este resultado corresponde a un solo host. Deje un correo de trabajo y analizaremos todos los hosts públicos que encontremos de su organización, a partir de ${host}. Recibirá un único informe gratuito en un plazo de dos días hábiles.`,
       email: 'Correo de trabajo',
       placeholder: 'nombre@empresa.com',

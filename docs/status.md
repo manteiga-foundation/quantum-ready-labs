@@ -60,11 +60,18 @@ slice that changes it; `AGENTS.md` stays the contract.
   host ever tested (116), no longer the last 30 days and 300 rows. Tests 193.
 - The whole-organization report (9 December 2026, the maintainer: the step from a scan to a
   conversation; built, NOT deployed). Under any assessed result for a host name (never for an
-  address or an unreachable host; `web/src/org-offer.ts`), between the summary's buttons and the
-  recommendations, the page offers one report on every public host of the organization for a work
-  email: a section in the page's own idiom (title, two sentences, one field, one button, one line
-  on what the address is for), in six languages, absent on paper, present on shared results (the
-  reader of a letter lands there). The promise on the page: every public host we can find,
+  address or an unreachable host; `web/src/org-offer.ts`), under the score in the left column,
+  the page asks "Is your whole organization ready?" and offers one report on every public host of
+  the organization for a work email: the question, the paragraph, one field, one button, one
+  line on what the address is for. It was first built between the summary's buttons and the
+  recommendations; the maintainer moved it the same day ("too many actions close to each other")
+  and asked for a question as its title. The score and its two lines sit in `.aside-score` so the
+  column can hold the block; the column stays sticky only in a window 880 px tall or more (the
+  tallest language makes it 779 px). On a phone the two columns dissolve (`display: contents`,
+  screen only: a printed page is narrower than the breakpoint and keeps its layout) and the order
+  is score, verdict, recommendations, the question, technical details. The host in the sentence
+  is kept in one piece with its punctuation (`WithHost`). Six languages, absent on paper, present
+  on shared results (the reader of a letter lands there). The promise on the page: every public host we can find,
   starting from the host tested, one free report within two business days; the address is used
   to send the report and joins no mailing list. `POST /api/org-request` (`worker/src/
   org-requests.ts`): the address lower-cased, the host parsed as every target is, the result id,

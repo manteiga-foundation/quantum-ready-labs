@@ -75,15 +75,19 @@ export function Report({ state, shared, onAnother }: { state: ReportState; share
     <Animator combine manager="stagger">
       <main className="report" data-stage={a.stage} style={{ ['--stage-color' as string]: stageColor(a.stage) }}>
         <aside className="aside">
-          <Ring stage={a.stage} score={a.score} live={live} />
-          <div className="target-line">
-            {state.host}
-            {state.port && state.port !== 443 ? `:${state.port}` : ''}
-            {state.address ? ` · ${state.address}` : ''}
+          <div className="aside-score">
+            <Ring stage={a.stage} score={a.score} live={live} />
+            <div className="target-line">
+              {state.host}
+              {state.port && state.port !== 443 ? `:${state.port}` : ''}
+              {state.address ? ` · ${state.address}` : ''}
+            </div>
+            <div className={`status-line ${live ? 'live' : ''}`}>
+              {live ? r.probesLive(state.probes.length) : state.status === 'error' ? r.stopped : state.ms !== null ? r.probesDone(state.probes.length || 14, state.ms) : r.complete}
+            </div>
           </div>
-          <div className={`status-line ${live ? 'live' : ''}`}>
-            {live ? r.probesLive(state.probes.length) : state.status === 'error' ? r.stopped : state.ms !== null ? r.probesDone(state.probes.length || 14, state.ms) : r.complete}
-          </div>
+          {/* Under the score, away from the summary's buttons; on a phone it follows the recommendations. */}
+          {settled && state.status !== 'error' && offersOrgReport(state.host, a.stage) && <OrgOffer host={state.host ?? ''} scanId={state.shareId} />}
         </aside>
 
         <div className="main">
@@ -134,8 +138,6 @@ export function Report({ state, shared, onAnother }: { state: ReportState; share
               </div>
             </Animated>
           </Animator>
-
-          {settled && state.status !== 'error' && offersOrgReport(state.host, a.stage) && <OrgOffer host={state.host ?? ''} scanId={state.shareId} />}
 
           {settled && state.status !== 'error' && (
             <>
@@ -394,7 +396,7 @@ function Rubric({ a }: { a: Assessment }) {
   );
 }
 
-/** The step after a result: one report for every public host of the organization, for a work email. */
+/** The question under the score: one report for every public host of the organization, for a work email. */
 function OrgOffer({ host, scanId }: { host: string; scanId: string | null }) {
   const { t, locale } = useI18n();
   const o = t.report.org;
@@ -409,15 +411,17 @@ function OrgOffer({ host, scanId }: { host: string; scanId: string | null }) {
     setStatus((await requestOrgReport({ email: address, host, scanId, locale, website: trap })) ? 'sent' : 'failed');
   };
   return (
-    <section className="section org-offer" data-testid="org-offer" aria-labelledby="org-title">
+    <section className="org-offer" data-testid="org-offer" aria-labelledby="org-title">
       <h2 id="org-title">{o.title}</h2>
       {status === 'sent' ? (
         <p className="org-sent" data-testid="org-sent" role="status">
-          {o.sent(host, email.trim())}
+          <WithHost text={o.sent(host, email.trim())} host={host} />
         </p>
       ) : (
         <>
-          <p className="org-body">{o.body(host)}</p>
+          <p className="org-body">
+            <WithHost text={o.body(host)} host={host} />
+          </p>
           <form className="org-form" onSubmit={submit} noValidate>
             <label htmlFor="org-email" className="sr-only">
               {o.email}
@@ -439,6 +443,25 @@ function OrgOffer({ host, scanId }: { host: string; scanId: string | null }) {
         </>
       )}
     </section>
+  );
+}
+
+/** A sentence with the host kept in one piece, with the punctuation that follows it: a name with
+ *  a hyphen would otherwise break at the hyphen in the narrow column. */
+function WithHost({ text, host }: { text: string; host: string }) {
+  const at = host ? text.indexOf(host) : -1;
+  if (at < 0) return <>{text}</>;
+  const rest = text.slice(at + host.length);
+  const tail = rest.match(/^\S*/)?.[0] ?? '';
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="org-host">
+        {host}
+        {tail}
+      </span>
+      {rest.slice(tail.length)}
+    </>
   );
 }
 

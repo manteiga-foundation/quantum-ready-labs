@@ -364,6 +364,21 @@ code,
   top: 90px;
 }
 
+/* With the question under the score the column is taller than a short window: there it scrolls
+   with the page (the tallest language needs 869 px). */
+@media (max-height: 880px) {
+  .report .aside {
+    position: static;
+  }
+}
+
+.report .aside-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
 .ring {
   width: 260px;
   height: 260px;
@@ -665,31 +680,51 @@ details.tech summary {
   margin: 10px 0 0;
 }
 
-/* The step after a result: the whole-organization report, one field and one button. */
+/* The question under the score: the whole-organization report, one field and one button. */
+.org-offer {
+  align-self: stretch;
+  margin-top: 8px;
+  padding-top: 18px;
+  border-top: 1px solid color-mix(in oklab, var(--line) 22%, transparent);
+}
+
 .org-offer h2 {
+  font-size: 1.05rem;
+  line-height: 1.3;
+  color: var(--text);
   margin-bottom: 8px;
+  text-wrap: balance;
 }
 
 .org-offer .org-body,
 .org-offer .org-sent {
   margin: 0;
+  font-size: 0.9rem;
   color: var(--text-dim);
   text-wrap: pretty;
 }
 
 .org-offer .org-sent {
   color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* The host moves to the next line whole; one longer than the column wraps inside itself. */
+.org-offer .org-host {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .org-form {
   display: flex;
+  flex-direction: column;
   gap: 10px;
   margin-top: 14px;
 }
 
 .org-form input[type='email'] {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
   font: inherit;
   padding: 11px 12px;
   color: var(--text);
@@ -707,8 +742,7 @@ details.tech summary {
 }
 
 .org-form .button {
-  flex: none;
-  white-space: nowrap;
+  justify-content: center;
 }
 
 /* The field no person sees or reaches; a script that fills every field fills it. */
@@ -725,13 +759,38 @@ details.tech summary {
   margin-top: 10px;
 }
 
-@media (max-width: 560px) {
-  .org-form {
-    flex-direction: column;
+/* A phone has one column: the score, the verdict, the recommendations, then the question, then
+   the details. The two columns dissolve so their parts can take that order. Screen only: a
+   printed page is narrower than this and keeps its own layout. */
+@media screen and (max-width: 820px) {
+  .report {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .org-form .button {
-    justify-content: center;
+  .report .aside,
+  .report .main {
+    display: contents;
+  }
+
+  .report .main > .summary {
+    order: 1;
+  }
+
+  .report .main > .recommendations {
+    order: 2;
+  }
+
+  .report .org-offer {
+    order: 3;
+    margin-top: 6px;
+  }
+
+  .report .main > .section {
+    margin-top: 6px;
+  }
+
+  .report .main > .section:not(.recommendations) {
+    order: 4;
   }
 }
 
@@ -1481,6 +1540,10 @@ details.tech summary {
 
   .report .aside {
     position: static;
+    align-items: flex-start;
+  }
+
+  .report .aside-score {
     flex-direction: row;
     justify-content: flex-start;
     gap: 24pt;

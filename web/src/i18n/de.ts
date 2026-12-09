@@ -161,7 +161,7 @@ export const de: Messages = {
     authClassical:
       'Zertifikate im öffentlichen Web kann derzeit niemand quantensicher machen: Die Web-PKI hat keine Post-Quanten-Wurzeln. Eine Signatur lässt sich nicht nachträglich fälschen, daher besteht hier kein Risiko durch Sammeln. Beobachten Sie ML-DSA-Zertifikate und die Roadmap Ihrer Zertifizierungsstelle.',
     org: {
-      title: 'Die gesamte Organisation',
+      title: 'Ist Ihre gesamte Organisation bereit?',
       body: (host: string) => `Dieses Ergebnis betrifft einen einzelnen Host. Hinterlassen Sie eine geschäftliche E-Mail-Adresse, und wir prüfen jeden öffentlichen Host Ihrer Organisation, den wir finden, ausgehend von ${host}. Sie erhalten innerhalb von zwei Werktagen einen kostenlosen Bericht.`,
       email: 'Geschäftliche E-Mail-Adresse',
       placeholder: 'name@unternehmen.de',

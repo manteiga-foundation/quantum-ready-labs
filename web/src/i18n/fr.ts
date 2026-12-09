@@ -161,7 +161,7 @@ export const fr: Messages = {
     authClassical:
       'Personne ne peut encore rendre les certificats du web public résistants à l’ordinateur quantique : la Web PKI n’a pas de racines post-quantiques. Une signature ne peut pas être falsifiée après coup ; il n’y a donc ici aucun risque de collecte. Surveillez l’arrivée des certificats ML-DSA et la feuille de route de votre autorité de certification.',
     org: {
-      title: 'Toute l’organisation',
+      title: 'Toute votre organisation est-elle prête\u00a0?',
       body: (host: string) => `Ce résultat ne couvre qu’un seul hôte. Laissez une adresse professionnelle et nous testerons tous les hôtes publics que nous trouverons pour votre organisation, à partir de ${host}. Vous recevrez un rapport unique et gratuit sous deux jours ouvrés.`,
       email: 'Adresse e-mail professionnelle',
       placeholder: 'nom@entreprise.com',
