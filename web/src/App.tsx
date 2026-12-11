@@ -4,6 +4,7 @@ import { applyEvent, initialReport, reportFromResult, type ReportState, type Str
 import { FaBalanceScale, FaChartBar, FaGithub, FaPlug } from 'react-icons/fa';
 import { Api } from './views/Api';
 import { Entry } from './views/Entry';
+import { Glass } from './views/Glass';
 import { Metrics } from './views/Metrics';
 import { Report } from './views/Report';
 import { Study, StudyIndex } from './views/Study';
@@ -173,6 +174,7 @@ export function App() {
             </select>
           </div>
         </header>
+        {route.view === 'metrics' && <Glass />}
         <div className="content">
           {route.view === 'entry' && <Entry onScan={(host) => go(`/scan?host=${encodeURIComponent(host)}`)} />}
           {route.view === 'scan' && <Report state={report} shared={false} onAnother={() => go('/')} />}

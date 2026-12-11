@@ -1004,6 +1004,39 @@ details.tech summary {
   }
 }
 
+/* The glass: the head of the private metrics view, edge to edge under the top bar. Only its place
+   is set here; the instrument brings its own type and palette (web/src/glass/glass.css). */
+.glass {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1344 / 756;
+  max-height: calc(100vh - var(--glass-top, 64px));
+  overflow: hidden;
+  /* A hairline under the band that takes none of its height: the stage keeps its exact shape. */
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--line) 30%, transparent);
+}
+
+.glass-host {
+  position: absolute;
+  inset: 0;
+}
+
+.glass-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+}
+
+@media print {
+  .glass {
+    display: none;
+  }
+}
+
 /* Metrics */
 .metrics {
   display: flex;

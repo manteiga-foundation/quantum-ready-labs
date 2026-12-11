@@ -838,3 +838,247 @@ describe('languages: detected, chosen, remembered', () => {
     await page.context().close();
   });
 });
+
+describe('the glass: the head of the private metrics view', () => {
+  // The glass is drawn in a stage of 1344 x 756 pixels scaled into its band; ?still=1 freezes it at
+  // its resting pose so that positions do not depend on the clock. The hook exists on the dev server only.
+  const ready = (page: Page) => page.waitForFunction('window.__glass && window.__glass.ready === true', undefined, { timeout: 20000 });
+  const openGlass = async (query = '', viewport?: { width: number; height: number }) => {
+    const o = await open(`/metrics?demo=1&still=1${query}`, viewport);
+    await ready(o.page);
+    return o;
+  };
+  const settle = (page: Page) => page.waitForTimeout(160);
+  /** Where the stage sits on the page, and its scale. */
+  const stage = (page: Page) => page.evaluate(`(() => { const r = document.querySelector('.glass-stage').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, k: r.width / 1344 }; })()`) as Promise<{ x: number; y: number; w: number; h: number; k: number }>;
+  type Seat = { id: string; x: number; y: number; r: number };
+  /** The nodes of the hologram, in page coordinates. */
+  const nodes = (page: Page) => page.evaluate('window.__glass.nodes()') as Promise<Seat[]>;
+  const node = async (page: Page, id: string) => (await nodes(page)).find((n) => n.id === id)!;
+  const view = (page: Page) => page.evaluate('window.__glass.view()') as Promise<{ z: number; x: number; y: number }>;
+  const shown = (page: Page, part: string) => page.evaluate(`document.querySelector('.glass-stage [data-part="${part}"]').getAttribute('opacity') !== '0'`) as Promise<boolean>;
+  const words = (page: Page, within = '.glass-stage') => page.evaluate(`[...document.querySelectorAll('${within} text')].map((t) => t.textContent).filter(Boolean)`) as Promise<string[]>;
+  const centre = async (page: Page, selector: string) => {
+    const b = (await page.locator(selector).first().boundingBox())!;
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  /** Mean luminance (0..255) of a rectangle of the page, read back from a screenshot inside the page itself. */
+  const luminance = async (page: Page, clip: { x: number; y: number; width: number; height: number }): Promise<number> => {
+    const shot = (await page.screenshot({ clip })).toString('base64');
+    return page.evaluate(`(async () => { const img = new Image(); img.src = 'data:image/png;base64,${shot}'; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return s / (d.length / 4); })()`) as Promise<number>;
+  };
+
+  test('under the top bar, edge to edge: the instruments carry the emulated figures, the hologram is lit, and the title and the counts follow', async () => {
+    const { page, errors } = await openGlass();
+    const box = (await page.evaluate(`(() => { const b = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, width: r.width, height: r.height }; }; return { glass: b('[data-testid="glass"]'), bar: b('.topbar'), title: b('.metrics h1'), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()`)) as Record<'glass' | 'bar' | 'title', { top: number; bottom: number; left: number; width: number; height: number }> & { overflow: number };
+    expect(Math.abs(box.glass.top - box.bar.bottom)).toBeLessThan(1);
+    expect(box.glass.left).toBe(0);
+    expect(box.glass.width).toBe(1440);
+    // As tall as its 1344 x 756 shape asks at this width, and never taller than what is left of the window.
+    expect(box.glass.height).toBeCloseTo(Math.min((1440 * 756) / 1344, 900 - box.bar.bottom), 0);
+    expect(box.title.top).toBeGreaterThanOrEqual(box.glass.bottom);
+    expect(box.overflow).toBeLessThanOrEqual(0);
+    // The stage fills the band and is centred in it.
+    const st = await stage(page);
+    expect(st.k).toBeCloseTo(Math.min(1440 / 1344, box.glass.height / 756), 3);
+    expect(st.x + st.w / 2).toBeCloseTo(720, 0);
+
+    const all = await words(page);
+    for (const label of ['QRL // METRICS', '10 DEC // 23:41 UTC', '500 SCANS // 200 HOSTS', '300 REPORTS // 800 VIEWS', 'SHARE OF HOSTS PASSING', 'PUBLIC SCANNER TO DATE', 'STAGE MIX TO DATE', 'SCORE DISTRIBUTION', 'PAGE VIEWS // 7 DAYS', 'SCANS // 6 WEEKS', '70.0%', '85', '95.2%', 'QUANTUM READY', 'NO TLS 1.2', 'HOST-05.EXAMPLE', 'EXPOSED', 'NO ANSWER'])
+      expect(all).toContain(label);
+    const charts = (await page.evaluate(`(() => { const n = (s) => document.querySelectorAll('.glass-stage ' + s).length; return { axes: n('[data-chart="radar"] [data-axis]'), meters: n('[data-meter]'), lines: [...document.querySelectorAll('.glass-stage [data-chart="line"]')].map((c) => c.querySelectorAll('path[data-series]').length), days: [...document.querySelectorAll('.glass-stage [data-id="synapse"] [data-month]')].map((m) => m.textContent), weeks: [...document.querySelectorAll('.glass-stage [data-id="sector"] [data-month]')].map((m) => m.textContent), callouts: n('[data-callout]') }; })()`)) as { axes: number; meters: number; lines: number[]; days: string[]; weeks: string[]; callouts: number };
+    expect(charts).toEqual({ axes: 8, meters: 3, lines: [3, 3], days: ['FRI', 'SAT', 'SUN', 'MON', 'TUE', 'WED', 'THU'], weeks: ['NOV 05', 'NOV 12', 'NOV 19', 'NOV 26', 'DEC 03', 'DEC 10'], callouts: 6 });
+
+    // No line of type runs into its neighbour or off the stage. Lines slope with the glass, so each
+    // is taken as the parallelogram it covers (its box through its own transform, drawn in by 1.5 px).
+    const hits = (await page.evaluate(`(() => {
+      const quads = [...document.querySelectorAll('.glass-stage text')].filter((n) => (n.textContent || '').trim() && !n.closest('[data-part="readout"]')).map((n) => {
+        const b = n.getBBox(), m = n.getCTM(), k = 1.5;
+        const at = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+        return { s: n.textContent, q: [at(b.x + k, b.y + k), at(b.x + b.width - k, b.y + k), at(b.x + b.width - k, b.y + b.height - k), at(b.x + k, b.y + b.height - k)] };
+      });
+      const apart = (p, q) => [p, q].some((poly) => poly.some((a, i) => {
+        const b = poly[(i + 1) % poly.length], nx = b[1] - a[1], ny = a[0] - b[0];
+        const span = (pts) => pts.map(([x, y]) => x * nx + y * ny);
+        const s = span(p), t = span(q);
+        return Math.max(...s) <= Math.min(...t) || Math.max(...t) <= Math.min(...s);
+      }));
+      const out = [];
+      for (const { s, q } of quads) if (q.some(([x, y]) => x < 0 || x > 1344 || y < 0 || y > 756)) out.push('off the stage: ' + s);
+      for (let i = 0; i < quads.length; i++) for (let j = i + 1; j < quads.length; j++) if (!apart(quads[i].q, quads[j].q)) out.push(quads[i].s + ' | ' + quads[j].s);
+      return out;
+    })()`)) as string[];
+    expect(hits).toEqual([]);
+
+    // The WebGL layer adds light where the hologram and the bars are, and none to the corners of the band.
+    const at = (x: number, y: number, w: number, h: number) => ({ x: st.x + x * st.k, y: st.y + y * st.k, width: w * st.k, height: h * st.k });
+    const regions = { hologram: at(520, 300, 300, 160), bars: at(1056, 350, 172, 100), corner: at(8, 8, 40, 40) };
+    const lit = { hologram: await luminance(page, regions.hologram), bars: await luminance(page, regions.bars), corner: await luminance(page, regions.corner) };
+    await page.evaluate('window.__glass.setGl(false)');
+    expect(lit.hologram - (await luminance(page, regions.hologram))).toBeGreaterThan(10);
+    expect(lit.bars - (await luminance(page, regions.bars))).toBeGreaterThan(8);
+    expect(Math.abs(lit.corner - (await luminance(page, regions.corner)))).toBeLessThan(2);
+    await page.evaluate('window.__glass.setGl(true)');
+
+    // The page under it is the one it always was.
+    await see(page.getByRole('heading', { level: 1 }), exact('Metrics'));
+    expect(await page.locator('.metrics .counts').first().locator('.count').count()).toBe(12);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('the instruments answer the pointer: a bar gives its day, the radar its axis, a node its host', async () => {
+    const { page, errors } = await openGlass();
+    const { k } = await stage(page);
+    const read = async (x: number, y: number): Promise<string[] | null> => {
+      await page.mouse.move(x, y, { steps: 3 });
+      await settle(page);
+      return (await shown(page, 'readout')) ? words(page, '.glass-stage [data-part="readout"]') : null;
+    };
+    // Above a bar's label, inside its column.
+    const tue = await centre(page, '.glass-stage [data-id="synapse"] [data-month="4"]');
+    expect(await read(tue.x, tue.y - 40 * k)).toEqual(['TUE 08 DEC', 'PAGE VIEWS', 'SCAN PAGE', 'SCANS RUN', '86', '40', '32']);
+    expect(await page.evaluate(`document.querySelector('.glass-stage [data-mark="bars"]').getAttribute('data-bar')`)).toBe('0:4');
+    const week = await centre(page, '.glass-stage [data-id="sector"] [data-month="5"]');
+    expect(await read(week.x + 4 * k, week.y - 50 * k)).toEqual(['WEEK TO 10 DEC', 'SCANS', 'HOSTS', 'REPORTS', '145', '110', '90']);
+    // The radar is read by axis, a line chart point by point.
+    const axis = await centre(page, '.glass-stage [data-chart="radar"] [data-axis="0"]');
+    expect(await read(axis.x + 2 * k, axis.y)).toEqual(['TLS 1.3', 'ALL STUDIES', 'WEB', 'SAMPLE', '89.9%', '90.0%', '85.0%']);
+    const band = await centre(page, '.glass-stage [data-chart="line"][data-id="right"] [data-x="4"]');
+    expect(await read(band.x + 3 * k, band.y - 45 * k)).toEqual(['SCORE 75–84', 'SAMPLE', 'WEB', 'ALL STUDIES', '15.0%', '36.8%', '27.7%']);
+    // A node is a host: stage, score, scans, and how long ago it was last scanned.
+    const a = await node(page, 'A');
+    expect(await read(a.x + 1, a.y + 1)).toEqual(['HOST-05.EXAMPLE', 'STAGE', 'SCORE', 'SCANS', 'LAST SCAN', 'EXPOSED', '24', '56', '10H AGO']);
+    // Off the instruments the readout closes.
+    const st = await stage(page);
+    expect(await read(st.x + 672 * k, st.y + 60 * k)).toBeNull();
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('a click on a host opens what its latest scan found, with links to its report on this site; Esc closes it', async () => {
+    const { page, errors } = await openGlass();
+    const all = await nodes(page);
+    // The largest node is the exposed host scanned ten hours before the figures were read.
+    const a = [...all].sort((p, q) => q.r - p.r)[0];
+    expect(a.id).toBe('A');
+    await page.mouse.click(a.x, a.y);
+    await settle(page);
+    expect(await shown(page, 'panel')).toBe(true);
+    const said = (await page.evaluate(`(() => { const g = document.querySelector('.glass-stage [data-part="panel"]'); const all = (kind) => [...g.querySelectorAll('[data-panel="' + kind + '"]')].map((t) => t.textContent); const keys = all('key'), values = all('value'); return { title: all('title')[0], stage: all('stage')[0], score: all('score')[0], rows: Object.fromEntries(values.map((v, i) => [keys[i], v])), next: all('next').join(' '), links: [...g.querySelectorAll('[data-panel-link]')].map((l) => [l.textContent, l.getAttribute('href'), l.getAttribute('target')]) }; })()`)) as { title: string; stage: string; score: string; rows: Record<string, string>; next: string; links: string[][] };
+    expect(said.title).toBe('HOST-05.EXAMPLE');
+    expect(said.stage).toBe('EXPOSED');
+    expect(said.score).toBe('SCORE 24 / 100');
+    expect(said.rows['TLS 1.3']).toBe('NO');
+    expect(said.rows['CERTIFICATE']).toBe('RSA-2048 // EXAMPLE ISSUING CA R1');
+    expect(said.rows['LAST SCAN']).toBe('10 DEC 13:41 UTC');
+    expect(Object.keys(said.rows).length).toBe(12);
+    expect(said.next).toBe('Enable TLS 1.3');
+    expect(said.links).toEqual([
+      ['OPEN REPORT ↗', '/r/demo-exposed', '_blank'],
+      ['PDF ↗', '/api/report/demo-exposed.pdf', '_blank'],
+    ]);
+    // Nothing in the panel leaves its plate.
+    const inside = (await page.evaluate(`(() => { const g = document.querySelector('.glass-stage [data-part="panel"]'); const p = g.querySelector('path').getBoundingClientRect(); return [...g.querySelectorAll('text')].every((t) => { const r = t.getBoundingClientRect(); return r.left > p.left && r.right < p.right && r.top > p.top && r.bottom < p.bottom; }); })()`)) as boolean;
+    expect(inside).toBe(true);
+    expect(await shown(page, 'callouts')).toBe(false);
+    await page.keyboard.press('Escape');
+    await settle(page);
+    expect(await shown(page, 'panel')).toBe(false);
+    expect(await shown(page, 'callouts')).toBe(true);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('a plain wheel scrolls the page; a pinch or Ctrl + wheel zooms the hologram about the pointer, and the control puts it back', async () => {
+    const { page, errors } = await openGlass();
+    const g = await node(page, 'G');
+    await page.mouse.move(g.x, g.y);
+    await settle(page);
+    // The page is longer than the window: the wheel must stay the reader's way down it.
+    await page.mouse.wheel(0, 300);
+    await settle(page);
+    expect(await page.evaluate('window.scrollY')).toBeGreaterThan(200);
+    expect((await view(page)).z).toBe(1);
+    // Scrolled past, the glass stops drawing; back in view it goes on.
+    const frames = () => page.evaluate('window.__glass.frames()') as Promise<number>;
+    await page.evaluate('window.scrollTo(0, 2000)');
+    await page.waitForTimeout(300);
+    const resting = await frames();
+    await page.waitForTimeout(300);
+    expect(await frames()).toBe(resting);
+    await page.evaluate('window.scrollTo(0, 0)');
+    await page.waitForTimeout(300);
+    expect(await frames()).toBeGreaterThan(resting);
+
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -30);
+    await page.keyboard.up('Control');
+    await settle(page);
+    const z = Math.exp(30 * 0.012);
+    expect((await view(page)).z).toBeCloseTo(z, 3);
+    expect(await page.evaluate('window.scrollY')).toBe(0);
+    // The node under the pointer stays (but for its idle bob, calmed as the view closes in).
+    const g1 = await node(page, 'G');
+    expect(Math.hypot(g1.x - g.x, g1.y - g.y)).toBeLessThan(4);
+    expect(await page.locator('.glass-stage [data-zoom="reset"] text').textContent()).toBe(`${z.toFixed(1)}×`);
+    expect(await shown(page, 'callouts')).toBe(false);
+
+    // The buttons: in once more, then back to the whole hologram.
+    const plus = await centre(page, '.glass-stage [data-zoom="in"] rect');
+    await page.mouse.click(plus.x, plus.y);
+    await settle(page);
+    expect((await view(page)).z).toBeCloseTo(z * 1.6, 3);
+    const reset = await centre(page, '.glass-stage [data-zoom="reset"] rect');
+    await page.mouse.click(reset.x, reset.y);
+    await settle(page);
+    expect((await view(page)).z).toBe(1);
+    const g2 = await node(page, 'G');
+    expect(Math.hypot(g2.x - g.x, g2.y - g.y)).toBeLessThan(0.5);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('new figures redraw the instruments in place and keep an open panel open', async () => {
+    const { page, errors } = await openGlass();
+    const a = await node(page, 'A');
+    await page.mouse.click(a.x, a.y);
+    await settle(page);
+    await page.evaluate(`(async () => { const { demoGlass } = await import('/src/glass/demo.ts'); const d = demoGlass(); d.generatedAt = '2026-12-11T00:05:00.000Z'; d.totals.scans = 512; d.hosts[4].score = 31; window.__glass.update(d); })()`);
+    await settle(page);
+    const all = await words(page);
+    expect(all).toContain('11 DEC // 00:05 UTC');
+    expect(all).toContain('512 SCANS // 200 HOSTS');
+    expect(all.filter((t) => t === 'QRL // METRICS').length).toBe(1);
+    expect(await shown(page, 'panel')).toBe(true);
+    expect(await page.locator('.glass-stage [data-panel="score"]').textContent()).toBe('SCORE 31 / 100');
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('on a phone the view starts with its title and the glass is neither drawn nor fetched; leaving the view takes the glass down', async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US' });
+    const phone = await context.newPage();
+    const asked: string[] = [];
+    phone.on('request', (r) => asked.push(r.url()));
+    await phone.goto(`${vite.url}/metrics?demo=1&still=1`);
+    await see(phone.getByRole('heading', { level: 1 }), exact('Metrics'));
+    await see(phone.getByTestId('metric-scans'), /\d/);
+    expect(await phone.locator('.glass-stage').count()).toBe(0);
+    expect(await phone.getByTestId('glass').isVisible()).toBe(false);
+    expect(asked.filter((u) => /\/glass\/(mount|holo)|three/.test(u))).toEqual([]);
+    expect(await phone.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')).toBeLessThanOrEqual(0);
+    await context.close();
+
+    const { page, errors } = await openGlass();
+    expect(await page.locator('.glass-stage canvas').count()).toBe(1);
+    await page.locator('.brand').click();
+    await see(page.getByRole('heading', { level: 1 }));
+    expect(await page.locator('.glass-stage').count()).toBe(0);
+    expect(await page.getByTestId('glass').count()).toBe(0);
+    expect(await page.evaluate('typeof window.__glass')).toBe('undefined');
+    await page.waitForTimeout(200);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+});

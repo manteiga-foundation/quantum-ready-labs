@@ -186,6 +186,64 @@ Measured on real hosts (2026-10-18): cloudflare.com, google.com, manteiga.org PR
 github.com AT RISK 49; tls-v1-2.badssl.com:1012 EXPOSED 27. 20-530 ms per scan from the Mac,
 20-150 ms from the engine in iad.
 
+- The glass, the head of the metrics view (11 December 2026, the maintainer: "add it to the backend
+  of QRL as the head part of the /metrics view"): a holographic overview of the scanner's figures,
+  edge to edge under the top bar, above the title and the counts. Built first as a standalone
+  recreation of a reference image (`~/Projects/holo-dashboard-mythos`, kept as it was) and ported
+  here as `web/src/glass/`: a three.js hologram (terrain, hosts as nodes, glass bar charts) between
+  two SVG layers (curved glass and flat instruments, annotations), drawn in a stage of 1344 x 756
+  pixels scaled into its band. What it shows: the tags (source, moment, totals to date); a radar
+  with the share of assessed hosts passing eight checks for three populations (the public scanner
+  and two study populations); three meters (protected or ready, median score, scans completed);
+  the stage mix of every scan to date over seven weeks; the score distribution of the three
+  populations; page views of seven days with the scan page as the liquid; scans of six weeks with
+  distinct hosts as the liquid and reports downloaded as a line; and the 35 most scanned hosts as
+  nodes, larger when exposed (red) and when scanned recently. Every instrument is read with the
+  pointer; a click on a host opens what its latest fresh scan found, the next step and links to
+  `/r/<id>` and its PDF; the hologram zooms up to 4x inside its round window.
+  - Edge: `GET /api/metrics?glass=1` (`worker/src/glass.ts`), on the metrics path so Access covers
+    it; fourteen SELECTs sent together, findings counted inside D1 with its JSON functions, about
+    one second of database time on the live data (the study populations are most of it). A host
+    counts once per population, by its latest fresh result. Days and weeks are UTC, like the rest
+    of the view. Which two study populations stand beside the public scanner is the deployment's
+    setting, `GLASS_STUDIES` (a Worker var or secret: `LABEL=slug;LABEL=slug`, `*` for any run of
+    characters, so one population can join several runs of a study); unset, they are the Florida
+    study and every study together. It is a setting, and the emulated populations are invented,
+    so that a study not yet published is not named in this public repository.
+  - Web: `web/src/views/Glass.tsx` renders the band from `App.tsx` (outside `.content`, so it is
+    edge to edge) and fetches the instrument and its figures only on `/metrics` and only at 960 px
+    of width or more: three.js (640 kB, 169 kB gzipped) and the instrument's typeface (Rajdhani)
+    are their own chunk and no public page loads them; the main bundle grew by 3 kB. Under 960 px
+    the view starts with its title as before. `web/src/glass/model.ts` (pure) maps the figures to
+    the instruments; `demo.ts` gives `/metrics?demo=1` its emulated ones. The glass rests when
+    scrolled out of view, looks for new figures every five minutes, gives the GPU back when the
+    view is left, and stands still for a reader who prefers reduced motion (or `?still=1`).
+  - Two things differ from the standalone build: a plain wheel scrolls the page (the glass sits on
+    a page that scrolls), so the hologram zooms on a pinch, Ctrl or Cmd with the wheel, a
+    double-click or its control; and the report links are relative.
+  - An exception to a standing decision, by the maintainer's request for this instrument: the
+    glass keeps its own palette and type (cyan and violet light on dark glass, literal colours in
+    `web/src/glass/geom.ts` and `glass.css`, nowhere else). Its stage colours are therefore not the
+    site's tokens: protected is cyan on the glass and green in the tables under it, with a key under
+    the hologram. Candidate, on the maintainer's word: give the nodes the site's stage colours.
+  - Tests 235 (glass-model 14, glass-data 6 against SQLite with the real schema, web 6). Checked
+    beyond the tests: the Worker's statements against the live database through wrangler (read
+    only; 555 scans and 198 hosts, the totals the standalone build read from the same database
+    that hour), the built page served by the local edge with the Access header
+    (route, lazy chunk, typeface, no hook in the build), and the page with the live figures on the
+    dev server (113 lines of type, none overlapping, none off the stage).
+  - Deployed 11 December 2026 (version 50336e00). Checked live: the page serves the new bundle and
+    the bundle carries the route's name; the glass's chunk, style and typeface answer 200;
+    `/metrics`, `/api/metrics` and `/api/metrics?glass=1` still redirect to the Access login, with
+    a forged Access header too; the home page in Chromium asks for one script and nothing of the
+    glass, with no page error (its visit count withheld); health, the www redirect and the study
+    page as before. Not checked by the agent: the glass with the live figures behind Access, which
+    only the maintainer's login can open.
+  - README: a section on the metrics view with three pictures from the emulated figures
+    (`bun run scripts/readme-metrics.ts 5180`, dev server running). The two halves are emulated
+    apart (`demoGlass()` and `demoMetrics()`), so their totals differ in the pictures; live, both
+    read the same database.
+
 ## Emulated / not yet
 
 - Metrics view: per-day p50/p95 are placeholders (the 24 h figures are real); the "signals" list

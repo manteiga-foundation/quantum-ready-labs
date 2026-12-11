@@ -88,6 +88,31 @@ Studies are kept apart from the scanner's organic use. The first,
 covers 81 institutions. The data is `studies/<slug>/results.csv`; the page computes every figure
 from it and a test keeps the note's lead sentence in step with the file.
 
+## The metrics view
+
+`/metrics` is the maintainer's private view, behind Cloudflare Access: how the scanner is used,
+never who uses it. Its head is the glass, a holographic overview drawn with three.js. The 35 most
+scanned hosts are its nodes, colored by stage and larger when exposed or scanned recently; around
+them, the share of hosts passing eight checks (for the public scanner and two study populations), the
+stage mix over time, the distribution of scores, page views and scans. Every instrument is read
+with the pointer, and the hologram zooms.
+
+![The glass at the head of the metrics view: a hologram of hosts as nodes over a wire terrain, a radar of eight checks, three meters, the stage mix, the score distribution and two charts of glass bars](docs/readme/metrics-glass.png)
+
+A click on a host opens what its latest scan found, the one next step, and links to its report
+and PDF.
+
+![A host's panel open over the hologram: EXPOSED, score 24 of 100, the verdict, twelve findings from key exchange to last scan, the next step, and the report links](docs/readme/metrics-host.png)
+
+Under the glass, the view itself: counts, readiness over time, visits, the requests left under
+results, every host tested, studies, failures and where scans come from.
+
+![The metrics view under the glass: twelve counts in two rows, and scans per day by stage over thirty days](docs/readme/metrics-counts.png)
+
+The pictures show emulated figures and invented hosts: `/metrics?demo=1` on the development
+server. The glass is fetched only by this view, on a screen 960 pixels wide or more, so no public
+page carries three.js.
+
 ## In the press
 
 The first study, on 20 October 2026:
@@ -126,12 +151,13 @@ at once end with a worst-first summary.
 ```
 bunx playwright install chromium     # once: the browser the view tests and the PDF renderer use
 bun run check                        # TypeScript, all three projects
-bun run test                         # 209 tests: engine, edge policy, templates, languages, views in Chromium, renderer
+bun run test                         # 235 tests: engine, edge policy, templates, languages, views in Chromium, renderer
 bun run dev                          # the views on http://127.0.0.1:5180
 ```
 
 `bun run dev` serves the pages with recorded scans: open `/?demo=protected`, `/?demo=exposed` or
-`/?demo=at-risk` to watch a report build, `/metrics` for the private view with emulated figures,
+`/?demo=at-risk` to watch a report build, `/metrics` for the private view with emulated figures
+(on a screen 960 px wide or more its head is the glass, a holographic overview drawn with three.js),
 `/api` for the documentation, and the questions under the field on `/`. Live scans need the edge (step 3).
 
 ### 3. The whole service on your machine
@@ -190,8 +216,8 @@ the edge whenever a result page is viewed.
 engine/      the scanner: target parsing and refusal list, probes, assessment, HTTP server, terminal renderer, report and letter templates
 render/      the PDF renderer: Playwright Chromium printing the templates (Fly Machines)
 worker/      the edge: validation, rate limits, 24 h cache, link previews, PDFs, studies, metrics (Cloudflare Worker + D1)
-web/         the views: entry, live report, API page, studies, private metrics (Vite, React, Arwes)
-scripts/     screenshots, README media, OG images, studies and letters, report page review
+web/         the views: entry, live report, API page, studies, private metrics and the glass at its head (Vite, React, Arwes; three.js for the glass)
+scripts/     screenshots, README media (readme-media.ts, readme-cli.ts, readme-metrics.ts), OG images, studies and letters, report page review
 studies/     named populations scanned with scripts/study.ts and their results
 tests/       bun test: offline unit and fixture-server tests, the views in real Chromium, the renderer
 spikes/      throwaway experiments with their verdicts

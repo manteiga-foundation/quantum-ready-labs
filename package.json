@@ -21,11 +21,13 @@
   "dependencies": {
     "@arwes/react": "1.0.0-alpha.23",
     "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/rajdhani": "^5.3.1",
     "@fontsource/titillium-web": "^5.3.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-icons": "^5.7.0"
+    "react-icons": "^5.7.0",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261018.1",
@@ -33,6 +35,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^4.3.4",
     "playwright": "1.63.0",
     "typescript": "^5.6.3",

@@ -43,8 +43,10 @@ await shot('report-protected-390', '/scan?host=protected.example&demo=protected'
 await shot('report-live-1440', '/scan?host=protected.example&demo=protected', desktop, async (page) => {
   await page.waitForTimeout(400);
 });
-await shot('metrics-1440', '/metrics?demo=1', desktop, async (page) => {
+// The glass at its head is frozen at its resting pose, so the picture is the same on every run.
+await shot('metrics-1440', '/metrics?demo=1&still=1', desktop, async (page) => {
   await page.getByTestId('trend-day').first().waitFor();
+  await page.waitForFunction('window.__glass && window.__glass.ready === true', undefined, { timeout: 20000 });
   await page.waitForTimeout(600);
 }, true);
 await browser.close();

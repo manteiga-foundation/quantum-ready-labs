@@ -7,6 +7,7 @@ import { isCanonicalIpv4, isPublicAddress, parseTarget, TargetError } from '../.
 import { SCAN_FIXTURES } from '../../web/src/fixtures';
 import { splitPath } from '../../web/src/i18n/locales';
 import { STUDY_META, studyPreview } from '../../web/src/study-model';
+import { glassData, studyGroups } from './glass';
 import { localizePage, sitemapXml } from './locale-page';
 import { readVisit, summarizeVisits, visitCounts } from './visits';
 import { isFeedPath, RETENTION_DAYS, clicksCsv, conversionsFeed, dataManagerEvents, readConversion, readOrgConversion, recentConversions } from './conversions';
@@ -26,6 +27,8 @@ export interface Env {
   ALLOWED_PORTS: string;
   /** The password Google Ads keeps for the scheduled conversion upload (worker/src/conversions.ts). */
   ADS_FEED_PASSWORD?: string;
+  /** Which two study populations the glass sets beside the public scanner (worker/src/glass.ts). Unset: the defaults. */
+  GLASS_STUDIES?: string;
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -493,8 +496,11 @@ async function conversionsExport(env: Env, kind: string): Promise<Response> {
 
 async function metricsRoute(request: Request, env: Env): Promise<Response> {
   if (!request.headers.get('cf-access-jwt-assertion') && !isLocal(request)) return json({ error: 'forbidden' }, 403);
-  const kind = new URL(request.url).searchParams.get('conversions');
+  const params = new URL(request.url).searchParams;
+  const kind = params.get('conversions');
   if (kind === 'csv' || kind === 'json') return conversionsExport(env, kind);
+  // The figures of the glass at the head of the view, on the same path so that Access covers them.
+  if (params.get('glass') === '1') return json(await glassData(env.DB, Date.now(), studyGroups(env.GLASS_STUDIES)), 200, { 'cache-control': 'private, no-store' });
   const now = Date.now();
   const since = now - 30 * 86400_000;
   const days = await env.DB.prepare(

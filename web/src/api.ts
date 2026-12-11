@@ -3,6 +3,7 @@
 
 import type { ScanResult } from '../../engine/events';
 import { demoMetrics, SCAN_FIXTURES, type MetricsData } from './fixtures';
+import type { GlassData } from './glass/data';
 import type { ScanErrorCode, ScanErrorParams } from './i18n/en';
 import { pacer } from './pace';
 import type { StreamEvent } from './report-model';
@@ -145,6 +146,18 @@ export async function loadMetrics(): Promise<MetricsData | { error: string }> {
   const res = await fetch('/api/metrics');
   if (!res.ok) return { error: `Metrics could not be loaded (${res.status}).` };
   return (await res.json()) as MetricsData;
+}
+
+/** The figures of the glass at the head of the metrics view; ?demo=1 gives the emulated ones. */
+export async function loadGlass(): Promise<GlassData | { error: string }> {
+  if (new URLSearchParams(window.location.search).has('demo')) return (await import('./glass/demo')).demoGlass();
+  try {
+    const res = await fetch('/api/metrics?glass=1');
+    if (!res.ok) return { error: `The overview could not be loaded (${res.status}).` };
+    return (await res.json()) as GlassData;
+  } catch {
+    return { error: 'The overview could not be loaded.' };
+  }
 }
 
 export async function subscribe(email: string, host: string): Promise<boolean> {
