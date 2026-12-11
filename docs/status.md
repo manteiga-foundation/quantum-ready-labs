@@ -243,6 +243,9 @@ github.com AT RISK 49; tls-v1-2.badssl.com:1012 EXPOSED 27. 20-530 ms per scan f
     (`bun run scripts/readme-metrics.ts 5180`, dev server running). The two halves are emulated
     apart (`demoGlass()` and `demoMetrics()`), so their totals differ in the pictures; live, both
     read the same database.
+  - `docs/readme/social-preview.png` (1280x640, from the same script) is the picture for the
+    repository's social preview on GitHub, which is also what a topic page shows on a repository's
+    card. GitHub has no API for it: the maintainer uploads it under Settings, Social preview.
 
 ## Emulated / not yet
 
