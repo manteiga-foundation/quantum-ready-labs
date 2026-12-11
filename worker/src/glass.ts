@@ -4,13 +4,21 @@
 //
 // Everything is counted in SQL, findings included (D1's JSON functions read them out of the stored
 // result), so a stored result never leaves the database to be counted.
+//
+// What it costs: D1 bills every row read. Each statement reaches the scans table through an index
+// (scans_client_created), each population is counted in one pass, and the answers are kept
+// (kept.ts): the whole glass for fifteen minutes, a study's population for six hours.
 
 import { SEATS, type CheckId, type GlassData, type HostDetail, type Population } from '../../web/src/glass/data';
+import { kept, type KeptDb } from './kept';
 
 /** The slice of D1 this module uses (the tests run the same statements against SQLite). */
-export interface GlassDb {
-  prepare(sql: string): { bind(...values: (string | number)[]): { all<T>(): Promise<{ results: T[] }> } };
-}
+export type GlassDb = KeptDb;
+
+/** A counted glass answers again for this long: a glass left open asks every fifteen minutes. */
+export const GLASS_KEPT_MS = 15 * 60_000;
+/** A study's population is counted again after this long: thousands of hosts, scanned a few times a year. */
+export const STUDY_KEPT_MS = 6 * 3_600_000;
 
 type Row = Record<string, number | string | null>;
 
@@ -55,34 +63,39 @@ export function studyGroups(setting: string | undefined): [StudyGroup, StudyGrou
 
 type Where = (alias: string) => string;
 const WEB: Where = (a) => `${a}.client = 'web'`;
+// Equality, or GLOB for a pattern: both seek into the index on client. LIKE cannot (it ignores
+// case and the index does not), and walked the whole table.
 const study = (g: StudyGroup): Where => {
   if (!/^[a-z0-9%-]{1,48}$/.test(g.like)) throw new Error('not a study pattern');
-  return (a) => `${a}.client LIKE 'study:${g.like}'`;
+  return g.like.includes('%') ? (a) => `${a}.client GLOB 'study:${g.like.replace(/%/g, '*')}'` : (a) => `${a}.client = 'study:${g.like}'`;
 };
 
-/** The latest fresh result of every host of a population, and of those the ones given a stage. */
-const latest = (where: (alias: string) => string): string =>
-  `WITH latest AS (SELECT s.stage, s.score, s.result FROM scans s WHERE ${where('s')} AND s.cache_hit = 0
-     AND s.created_at = (SELECT MAX(m.created_at) FROM scans m WHERE m.host = s.host AND m.port = s.port AND m.cache_hit = 0 AND ${where('m')})),
-   ok AS (SELECT * FROM latest WHERE stage IN ${ASSESSED})`;
+/** The latest fresh result of every host of a population; `ok` marks the ones given a stage. */
+const latest = (where: Where): string =>
+  `WITH latest AS (SELECT s.stage, s.score, s.result, s.stage IN ${ASSESSED} AS ok FROM scans s WHERE ${where('s')} AND s.cache_hit = 0
+     AND s.created_at = (SELECT MAX(m.created_at) FROM scans m WHERE m.host = s.host AND m.port = s.port AND m.cache_hit = 0 AND ${where('m')}))`;
 
 const finding = (path: string, alias = ''): string => `json_extract(${alias}result, '$.findings.${path}')`;
 
-const checksSql = (where: (alias: string) => string): string =>
-  `${latest(where)}
-   SELECT (SELECT COUNT(*) FROM latest) AS hosts, COUNT(*) AS assessed,
-     SUM(stage = 'exposed') AS exposed, SUM(stage = 'at-risk') AS atRisk, SUM(stage = 'protected') AS protected, SUM(stage = 'ready') AS ready,
-     SUM(${finding('tls13')} = 1) AS tls13,
-     SUM(${HYBRID.map((g) => `${finding(`groups.${g}`)} = 'yes'`).join(' OR ')}) AS hybrid,
-     SUM(${finding('rsaKeyTransport')} = 0) AS noRsa,
-     SUM(${finding('trusted')} = 1) AS trusted,
-     SUM(julianday(${finding('chain[0].notAfter')}) - julianday(${finding('chain[0].notBefore')}) <= 100) AS shortCert,
-     SUM(${finding('chain[0].keyAlgorithm')} = 'EC') AS ecdsa,
-     SUM(${finding('connection.alpn')} = 'h2') AS h2,
-     SUM(${finding('tls12')} = 0) AS noTls12
-   FROM ok`;
+const BANDS = Array.from({ length: 11 }, (_, i) => i);
+const BAND = 'MIN(10, MAX(0, CAST(ROUND(score / 10.0) AS INTEGER)))';
 
-const bandsSql = (where: (alias: string) => string): string => `${latest(where)} SELECT CAST(ROUND(score / 10.0) AS INTEGER) AS band, COUNT(*) AS n FROM ok GROUP BY band`;
+// A population in one pass over its hosts: how many, how many assessed, the stages, the eight
+// checks and the eleven score bands (b0 to b10), the last two among the assessed only.
+const populationSql = (where: Where): string =>
+  `${latest(where)}
+   SELECT COUNT(*) AS hosts, SUM(ok) AS assessed,
+     SUM(stage = 'exposed') AS exposed, SUM(stage = 'at-risk') AS atRisk, SUM(stage = 'protected') AS protected, SUM(stage = 'ready') AS ready,
+     SUM(ok AND ${finding('tls13')} = 1) AS tls13,
+     SUM(ok AND (${HYBRID.map((g) => `${finding(`groups.${g}`)} = 'yes'`).join(' OR ')})) AS hybrid,
+     SUM(ok AND ${finding('rsaKeyTransport')} = 0) AS noRsa,
+     SUM(ok AND ${finding('trusted')} = 1) AS trusted,
+     SUM(ok AND julianday(${finding('chain[0].notAfter')}) - julianday(${finding('chain[0].notBefore')}) <= 100) AS shortCert,
+     SUM(ok AND ${finding('chain[0].keyAlgorithm')} = 'EC') AS ecdsa,
+     SUM(ok AND ${finding('connection.alpn')} = 'h2') AS h2,
+     SUM(ok AND ${finding('tls12')} = 0) AS noTls12,
+     ${BANDS.map((i) => `SUM(ok AND ${BAND} = ${i}) AS b${i}`).join(', ')}
+   FROM latest`;
 
 const STAGE_SUMS = "SUM(stage = 'ready') AS ready, SUM(stage = 'protected') AS protected, SUM(stage = 'at-risk') AS atRisk, SUM(stage = 'exposed') AS exposed";
 const HOST_SCANS = (pick: string): string => `(SELECT ${pick} FROM scans c WHERE c.host = s.host AND c.port = s.port AND c.client = 'web')`;
@@ -132,10 +145,9 @@ function detail(h: Row): HostDetail {
   };
 }
 
-function population(label: string, counts: Row | undefined, bandRows: Row[]): Population {
+function population(label: string, counts: Row | undefined): Population {
   const c = counts ?? {};
-  const bands = Array<number>(11).fill(0);
-  for (const row of bandRows) bands[Math.min(10, Math.max(0, num(row.band)))] += num(row.n);
+  const bands = BANDS.map((i) => num(c[`b${i}`]));
   const check = (id: CheckId): number => num(c[id]);
   return {
     label,
@@ -147,9 +159,13 @@ function population(label: string, counts: Row | undefined, bandRows: Row[]): Po
   };
 }
 
+/** The figures of the glass: the kept ones if they were counted today and less than fifteen minutes ago, else counted now. */
 export async function glassData(db: GlassDb, now: number, studies: [StudyGroup, StudyGroup] = DEFAULT_STUDIES): Promise<GlassData> {
-  // Organic use of the public scanner first, then the two study populations.
-  const populations: { label: string; where: Where }[] = [{ label: 'WEB', where: WEB }, ...studies.map((g) => ({ label: g.label, where: study(g) }))];
+  const wheres = studies.map(study);
+  return kept(db, `glass:${studies.map((g) => `${g.label}=${g.like}`).join(';')}`, GLASS_KEPT_MS, now, () => count(db, now, studies, wheres), true);
+}
+
+async function count(db: GlassDb, now: number, studies: StudyGroup[], wheres: Where[]): Promise<GlassData> {
   // Days and weeks are UTC, as in the rest of the metrics view, and both end with today.
   const end = Math.floor(now / DAY) * DAY + DAY;
   const week0 = end - 7 * WEEK;
@@ -157,15 +173,16 @@ export async function glassData(db: GlassDb, now: number, studies: [StudyGroup, 
   const weekOf = 'CAST((? - created_at) / ? AS INTEGER)';
   const all = async (sql: string, ...values: (string | number)[]): Promise<Row[]> => (await db.prepare(sql).bind(...values).all<Row>()).results;
 
-  const [checks, bands, totals, scores, viewDays, scanDays, scanWeeks, downloadWeeks, before, hosts] = await Promise.all([
-    Promise.all(populations.map((p) => all(checksSql(p.where)))),
-    Promise.all(populations.map((p) => all(bandsSql(p.where)))),
+  const [web, studied, totals, scores, viewDays, scanDays, scanWeeks, downloadWeeks, before, hosts] = await Promise.all([
+    // Organic use of the public scanner, counted every time; then the two study populations, kept.
+    all(populationSql(WEB)),
+    Promise.all(studies.map((g, i) => kept(db, `study:${g.like}`, STUDY_KEPT_MS, now, () => all(populationSql(wheres[i]))))),
     all(
       `SELECT (SELECT COUNT(*) FROM scans WHERE client = 'web') AS scans, (SELECT COUNT(DISTINCT host || ':' || port) FROM scans WHERE client = 'web') AS hosts,
          (SELECT COUNT(*) FROM failures) AS failures, (SELECT COUNT(*) FROM downloads) AS downloads, (SELECT COUNT(*) FROM opens) AS opens,
          (SELECT COUNT(*) FROM visits) AS views, (SELECT COUNT(*) FROM org_requests) AS requests`,
     ),
-    all(`${latest(WEB)} SELECT score FROM ok ORDER BY score`),
+    all(`${latest(WEB)} SELECT score FROM latest WHERE ok ORDER BY score`),
     // The scan page in any language: /scan, /fr/scan.
     all(`SELECT date(created_at / 1000, 'unixepoch') AS day, COUNT(*) AS views, SUM(path = '/scan' OR path LIKE '/__/scan') AS scanViews FROM visits WHERE created_at >= ? AND created_at < ? GROUP BY day`, days0, end),
     all(`SELECT date(created_at / 1000, 'unixepoch') AS day, COUNT(*) AS scans, COUNT(DISTINCT host || ':' || port) AS hosts FROM scans WHERE client = 'web' AND created_at >= ? AND created_at < ? GROUP BY day`, days0, end),
@@ -181,7 +198,6 @@ export async function glassData(db: GlassDb, now: number, studies: [StudyGroup, 
   const byWeek = (rows: Row[]): Map<number, Row> => new Map(rows.map((x) => [num(x.w), x]));
   const sw = byWeek(scanWeeks);
   const dw = byWeek(downloadWeeks);
-  const pop = (i: number): Population => population(populations[i].label, checks[i][0], bands[i]);
 
   return {
     generatedAt: new Date(now).toISOString(),
@@ -195,7 +211,7 @@ export async function glassData(db: GlassDb, now: number, studies: [StudyGroup, 
       requests: num(totals[0]?.requests),
       medianScore: scores.length ? num(scores[Math.floor(scores.length / 2)].score) : 0,
     },
-    populations: { web: pop(0), studies: [pop(1), pop(2)] },
+    populations: { web: population('WEB', web[0]), studies: [population(studies[0].label, studied[0][0]), population(studies[1].label, studied[1][0])] },
     // A day or a week nobody came is a zero, not a gap.
     days: Array.from({ length: 7 }, (_, i) => {
       const d = day(end - (7 - i) * DAY);

@@ -3,6 +3,7 @@ import { Database } from 'bun:sqlite';
 import { readFileSync } from 'node:fs';
 import { SEATS } from '../web/src/glass/data';
 import { DEFAULT_STUDIES, glassData, studyGroups, type StudyGroup } from '../worker/src/glass';
+import { walks } from './d1';
 
 // The figures of the glass, read from the scans the edge keeps. The same SQL the Worker sends to
 // D1 runs here against SQLite with the real schema: D1 is SQLite, and the queries lean on its JSON
@@ -47,9 +48,15 @@ function open(scans: Scan[], extra: (db: Database) => void = () => {}) {
     insert.run(`id${String(i).padStart(3, '0')}`, s.host, f ? `192.0.2.${i + 1}` : null, s.stage, s.score, f ? 100 + i : null, s.at, JSON.stringify(result), s.client ?? 'web', s.cached ? 1 : 0);
   });
   extra(db);
-  // The slice of D1 the module uses, over SQLite.
-  const d1 = { prepare: (sql: string) => ({ bind: (...values: (string | number)[]) => ({ all: async <T>() => ({ results: db.query(sql).all(...values) as T[] }) }) }) };
-  return { db, d1 };
+  // The slice of D1 the module uses, over SQLite; `asked` is every statement it prepared, in order.
+  const asked: string[] = [];
+  const d1 = {
+    prepare: (sql: string) => {
+      asked.push(sql);
+      return { bind: (...values: (string | number)[]) => ({ all: async <T>() => ({ results: db.query(sql).all(...values) as T[] }), run: async () => void db.query(sql).run(...values) }) };
+    },
+  };
+  return { db, d1, asked };
 }
 
 const hybrid = { tls13: true, tls12: true, rsa: false, hybrid: 'X25519MLKEM768', key: 'EC', days: 90 } as const;
@@ -210,4 +217,66 @@ test('no more hosts are returned than the hologram has nodes, and an empty datab
   expect(none.days.length).toBe(7);
   expect(none.weeks.length).toBe(7);
   expect(none.hosts).toEqual([]);
+});
+
+// What the glass costs. D1 bills every row a statement reads, and the free allowance is five
+// million a day for the whole account: on 11 December 2026 the glass read about 235,000 rows a
+// call, a tab left open asked every five minutes, and the public scanner came within 7% of
+// having its database refused until midnight.
+
+test('no statement walks the scans table: each one reaches it through an index', async () => {
+  const { db, d1, asked } = seeded();
+  await glassData(d1, NOW, GROUPS);
+  await glassData(d1, NOW + 7 * HOUR, DEFAULT_STUDIES);
+  expect(asked.filter((sql) => /FROM scans/.test(sql)).length).toBeGreaterThan(10);
+  expect(asked.flatMap((sql) => walks(db, sql, ['scans', 's', 'm', 'c']))).toEqual([]);
+});
+
+test('a counted glass is kept: asked again within fifteen minutes it is one row, and a study population is counted again only after six hours', async () => {
+  const { db, d1, asked } = seeded();
+  const add = (host: string, at: number, client: string): void =>
+    void db.query("INSERT INTO scans (id, host, port, stage, score, created_at, result, client, cache_hit) VALUES (?, ?, 443, 'ready', 95, ?, '{}', ?, 0)").run(`new-${host}`, host, at, client);
+  const counted = (from: number): string[] => asked.slice(from).filter((sql) => /FROM scans/.test(sql));
+  const first = await glassData(d1, NOW, GROUPS);
+
+  // A minute later, a scan and a study host having arrived meanwhile: the kept answer, for one statement.
+  add('new-web.example', NOW + 30_000, 'web');
+  add('new-study.example', NOW + 30_000, SAMPLE);
+  let from = asked.length;
+  expect(await glassData(d1, NOW + 60_000, GROUPS)).toEqual(first);
+  expect(asked.slice(from)).toEqual(['SELECT value, at FROM kept WHERE key = ?']);
+
+  // Fifteen minutes on it is counted anew, and the scan shows; the study populations are the kept ones.
+  from = asked.length;
+  const later = await glassData(d1, NOW + 15 * 60_000, GROUPS);
+  expect(later.generatedAt).toBe('2026-12-10T23:56:07.000Z');
+  expect(later.totals.scans).toBe(first.totals.scans + 1);
+  expect(later.populations.studies[0]).toEqual(first.populations.studies[0]);
+  expect(counted(from).length).toBeGreaterThan(0);
+  expect(counted(from).filter((sql) => sql.includes('study:'))).toEqual([]);
+
+  // Six hours after they were counted, the study populations are counted again.
+  from = asked.length;
+  const next = await glassData(d1, NOW + 6 * HOUR, GROUPS);
+  expect(next.populations.studies[0].hosts).toBe(first.populations.studies[0].hosts + 1);
+  expect(counted(from).filter((sql) => sql.includes('study:')).length).toBe(2);
+
+  // Another setting of the study populations is another answer, never the kept one.
+  expect((await glassData(d1, NOW + 6 * HOUR + 1000, DEFAULT_STUDIES)).populations.studies[1].label).toBe('ALL STUDIES');
+});
+
+test('a kept glass is not carried into the next day: its seven days end with today', async () => {
+  const { d1 } = seeded();
+  const eve = Date.parse('2026-12-10T23:59:30.000Z');
+  expect((await glassData(d1, eve, GROUPS)).days[6].date).toBe('2026-12-10');
+  expect((await glassData(d1, eve + 60_000, GROUPS)).days[6].date).toBe('2026-12-11');
+});
+
+test('each population is counted in one pass: one statement, however many figures', async () => {
+  const { d1, asked } = seeded();
+  await glassData(d1, NOW, GROUPS);
+  // Three populations, the totals, the median, two charts by day, two by week, the mix before them, the hosts.
+  const counts = asked.filter((sql) => !sql.includes('kept'));
+  expect(counts.length).toBe(11);
+  for (const sql of counts.filter((x) => x.includes('WITH latest'))) expect(sql.match(/FROM latest/g)?.length).toBe(1);
 });

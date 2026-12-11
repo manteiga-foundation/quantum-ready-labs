@@ -4,8 +4,8 @@ import type { Glass as Mounted } from '../glass/mount';
 
 /** Below this width the stage would be scaled past reading; the figures are all in the sections under it. */
 const WIDE = '(min-width: 960px)';
-/** A glass left open looks for new figures this often, while its tab is the one in front. */
-const REFRESH_MS = 5 * 60_000;
+/** A glass left open looks for new figures this often, while its tab is the one in front. The edge keeps a counted glass as long (worker/src/glass.ts). */
+const REFRESH_MS = 15 * 60_000;
 
 /**
  * The glass: the head of the private metrics view, edge to edge under the top bar. The instrument

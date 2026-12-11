@@ -16,6 +16,17 @@ CREATE TABLE IF NOT EXISTS scans (
 );
 CREATE INDEX IF NOT EXISTS scans_host_created ON scans (host, port, created_at DESC);
 CREATE INDEX IF NOT EXISTS scans_created ON scans (created_at);
+-- Every count on the metrics view and on its glass asks for one client ('web', or a study's rows):
+-- without this each of them walked the whole table, studies included (11 December 2026).
+CREATE INDEX IF NOT EXISTS scans_client_created ON scans (client, created_at);
+
+-- Figures that cost many rows to count and change seldom (a study's populations, the glass of the
+-- metrics view), with the moment they were counted: worker/src/kept.ts.
+CREATE TABLE IF NOT EXISTS kept (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS failures (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

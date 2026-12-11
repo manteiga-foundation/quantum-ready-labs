@@ -7,7 +7,8 @@ import { isCanonicalIpv4, isPublicAddress, parseTarget, TargetError } from '../.
 import { SCAN_FIXTURES } from '../../web/src/fixtures';
 import { splitPath } from '../../web/src/i18n/locales';
 import { STUDY_META, studyPreview } from '../../web/src/study-model';
-import { glassData, studyGroups } from './glass';
+import { glassData, studyGroups, STUDY_KEPT_MS } from './glass';
+import { kept } from './kept';
 import { localizePage, sitemapXml } from './locale-page';
 import { readVisit, summarizeVisits, visitCounts } from './visits';
 import { isFeedPath, RETENTION_DAYS, clicksCsv, conversionsFeed, dataManagerEvents, readConversion, readOrgConversion, recentConversions } from './conversions';
@@ -519,11 +520,17 @@ async function metricsRoute(request: Request, env: Env): Promise<Response> {
   const referrers = await env.DB.prepare("SELECT COALESCE(referrer, 'Direct') AS source, COUNT(*) AS count FROM scans WHERE created_at >= ? AND client = 'web' GROUP BY source ORDER BY count DESC LIMIT 8").bind(since).all<{ source: string; count: number }>();
   const countries = await env.DB.prepare("SELECT COALESCE(country, 'Unknown') AS country, COUNT(*) AS count FROM scans WHERE created_at >= ? AND client = 'web' GROUP BY country ORDER BY count DESC LIMIT 8").bind(since).all<{ country: string; count: number }>();
   const timings = await env.DB.prepare("SELECT ms FROM scans WHERE created_at >= ? AND cache_hit = 0 AND ms IS NOT NULL AND client = 'web' ORDER BY ms").bind(now - 86400_000).all<{ ms: number }>();
-  const studies = await env.DB.prepare(
-    `SELECT substr(client, 7) AS study, COUNT(*) AS scans, COUNT(DISTINCT host) AS hosts, MIN(created_at) AS firstAt, MAX(created_at) AS lastAt,
-            SUM(stage = 'exposed') AS exposed, SUM(stage = 'at-risk') AS at_risk, SUM(stage = 'protected') AS protected, SUM(stage = 'ready') AS ready, SUM(stage = 'unreachable' OR stage = 'inconclusive') AS odd
-     FROM scans WHERE client LIKE 'study:%' GROUP BY client ORDER BY lastAt DESC`,
-  ).all<{ study: string; scans: number; hosts: number; firstAt: number; lastAt: number; exposed: number; at_risk: number; protected: number; ready: number; odd: number }>();
+  // Every study row is read to draw this table, thousands of them, and they change a few times a year: kept (kept.ts).
+  // GLOB seeks into the index on client; LIKE walked the whole table.
+  const studies = await kept(env.DB, 'studies', STUDY_KEPT_MS, now, () =>
+    env.DB.prepare(
+      `SELECT substr(client, 7) AS study, COUNT(*) AS scans, COUNT(DISTINCT host) AS hosts, MIN(created_at) AS firstAt, MAX(created_at) AS lastAt,
+              SUM(stage = 'exposed') AS exposed, SUM(stage = 'at-risk') AS at_risk, SUM(stage = 'protected') AS protected, SUM(stage = 'ready') AS ready, SUM(stage = 'unreachable' OR stage = 'inconclusive') AS odd
+       FROM scans WHERE client GLOB 'study:*' GROUP BY client ORDER BY lastAt DESC`,
+    )
+      .all<{ study: string; scans: number; hosts: number; firstAt: number; lastAt: number; exposed: number; at_risk: number; protected: number; ready: number; odd: number }>()
+      .then((r) => ({ results: r.results })),
+  );
   const opens = await env.DB.prepare('SELECT COUNT(*) AS n FROM opens WHERE created_at >= ?').bind(since).first<{ n: number }>();
   const downloads = await env.DB.prepare('SELECT COUNT(*) AS n FROM downloads WHERE created_at >= ?').bind(since).first<{ n: number }>();
   const scores = await env.DB.prepare("SELECT score FROM scans WHERE created_at >= ? AND cache_hit = 0 AND client = 'web' AND stage IN ('exposed','at-risk','protected','ready') ORDER BY score").bind(since).all<{ score: number }>();

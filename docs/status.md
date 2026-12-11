@@ -226,7 +226,7 @@ github.com AT RISK 49; tls-v1-2.badssl.com:1012 EXPOSED 27. 20-530 ms per scan f
     `web/src/glass/geom.ts` and `glass.css`, nowhere else). Its stage colours are therefore not the
     site's tokens: protected is cyan on the glass and green in the tables under it, with a key under
     the hologram. Candidate, on the maintainer's word: give the nodes the site's stage colours.
-  - Tests 235 (glass-model 14, glass-data 6 against SQLite with the real schema, web 6). Checked
+  - Tests 241 (glass-model 14, glass-data 10 against SQLite with the real schema, metrics-data 2, web 6). Checked
     beyond the tests: the Worker's statements against the live database through wrangler (read
     only; 555 scans and 198 hosts, the totals the standalone build read from the same database
     that hour), the built page served by the local edge with the Access header
@@ -243,6 +243,33 @@ github.com AT RISK 49; tls-v1-2.badssl.com:1012 EXPOSED 27. 20-530 ms per scan f
     (`bun run scripts/readme-metrics.ts 5180`, dev server running). The two halves are emulated
     apart (`demoGlass()` and `demoMetrics()`), so their totals differ in the pictures; live, both
     read the same database.
+  - What it cost, and the repair (11 December 2026, version 722eb8a7). D1 bills every row a
+    statement reads, and the free allowance is five million a day for the whole account. Hours
+    after the deploy Cloudflare wrote that the account stood at 93% of it. Cause: no index on
+    `scans.client`, so every count for `client = 'web'` (a few hundred rows) walked the whole
+    table, the studies' thirteen thousand rows included; the glass did so in fourteen statements,
+    about 235,000 rows a call, and a glass left open asked every five minutes. The agent's own
+    checks of those statements against the live database through wrangler cost the same per run
+    and were a large part of the day's reads. Past the allowance D1 refuses every statement until
+    00:00 UTC, the public scanner's included. Done, in this order: the glass's route paused
+    (version 712480d5, live for about ten minutes); index `scans_client_created (client,
+    created_at)` created on the live database; then the repair deployed:
+    - every statement of the glass and of `/api/metrics` seeks into `scans` through an index
+      (tests explain each statement the Worker prepares, with SQLite and the real schema, and
+      fail on a walk; the live database was asked for its own plans: ten statements, all seeks);
+    - a study population is matched with `=` or `GLOB`, which use the index (`LIKE` cannot);
+    - each population is counted in one pass (it was three);
+    - counted figures are kept in the table `kept` (`worker/src/kept.ts`): the whole glass for
+      fifteen minutes and within one UTC day, a study's population and the Studies table of the
+      view for six hours. So a study scanned now shows on the view up to six hours later; to
+      count everything again at once, `wrangler d1 execute qrl --remote --command "DELETE FROM kept"`;
+    - a glass left open asks every fifteen minutes, not five.
+    Measured on the live database after the repair: a counted glass reads 16,348 rows without
+    the population of every study together, which is estimated at 40,000 and counted at most
+    every six hours. The plain view's own cost was not measured (it is behind Access); `bunx
+    wrangler d1 insights qrl --sort-by reads` shows it after the next visit. Rule kept from
+    this: a statement meant for the live database is explained there first (`EXPLAIN QUERY
+    PLAN` reads no rows), and is run there once, not once per check.
   - `docs/readme/social-preview.png` (1280x640, from the same script) is the picture for the
     repository's social preview on GitHub, which is also what a topic page shows on a repository's
     card. GitHub has no API for it: the maintainer uploads it under Settings, Social preview.
