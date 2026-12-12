@@ -253,6 +253,14 @@ github.com AT RISK 49; tls-v1-2.badssl.com:1012 EXPOSED 27. 20-530 ms per scan f
     Titillium Web; Rajdhani is no longer a dependency or a download. Decision taken, say so if it
     is wrong: a host that gave no answer is `--text-faint` on the glass (the token for
     inconclusive), because `--stage-unreachable` is too dark to read as a point of light.
+  - Both pushed and deployed on 12 December 2026 (version 3a2558ee; the kept glass row deleted so
+    the first view counts anew). Checked live: the page serves the new bundle, which names the
+    visit record; the glass's chunk answers 200 and carries the key's words and the base colour;
+    no Rajdhani file is built; `/metrics` and both routes still redirect to the Access login, a
+    forged header too; the home page asks for one script and nothing of the glass, no page error.
+    Checked on the dev server with the real figures read on 11 December: no line of type runs
+    into another in any state of the key. Not checked by the agent: the glass behind Access with
+    today's figures.
   - Tests 256 (glass-model 17, glass-data 11 against SQLite with the real schema, glass-visit 4, glass-palette 5, metrics-data 2, web 8). Checked
     beyond the tests: the Worker's statements against the live database through wrangler (read
     only; 555 scans and 198 hosts, the totals the standalone build read from the same database
