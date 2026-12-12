@@ -7,19 +7,14 @@ export const H = 756;
 export const CX = 672;
 export const CY = 378;
 
-/** The palette of the glass. Its own: an instrument lit on dark glass, apart from the site's tokens. */
+/** The roles the instruments draw with, from the site's palette (palette.ts). */
 export const C = {
-  line: '#9fd0ea',
-  lineDim: '#5f8fb3',
-  ink: '#d3e2ec',
-  inkDim: '#8fa5b6',
-  cyan: '#7fe7f5',
-  teal: '#6ff0d6',
-  blue: '#6f9df5',
-  violet: '#b58cf7',
-  pink: '#f39ad8',
-  peach: '#ffc79a',
-  green: '#6fe0a8',
+  line: K.line,
+  lineDim: K.lineDim,
+  ink: K.text,
+  inkDim: K.textDim,
+  /** What is being read or can be pressed: a title, a value, a link. */
+  accent: K.accentText,
 } as const;
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -53,7 +48,7 @@ export function text(parent: Element, x: number, y: number, str: string, o: Text
     {
       transform: `translate(${x} ${y})${o.skew ? ` skewY(${o.skew})` : ''}`,
       'font-size': o.size ?? 9,
-      'font-weight': o.weight ?? 500,
+      'font-weight': o.weight ?? 400,
       fill: o.fill ?? C.ink,
       'letter-spacing': o.spacing ?? 0.3,
       'text-anchor': o.anchor ?? 'start',
@@ -68,6 +63,7 @@ export function text(parent: Element, x: number, y: number, str: string, o: Text
   return t;
 }
 
+import { K } from './palette';
 import type { P } from './types';
 export type { P };
 

@@ -197,8 +197,8 @@ github.com AT RISK 49; tls-v1-2.badssl.com:1012 EXPOSED 27. 20-530 ms per scan f
   and two study populations); three meters (protected or ready, median score, scans completed);
   the stage mix of every scan to date over seven weeks; the score distribution of the three
   populations; page views of seven days with the scan page as the liquid; scans of six weeks with
-  distinct hosts as the liquid and reports downloaded as a line; and the 35 most scanned hosts as
-  nodes, larger when exposed (red) and when scanned recently. Every instrument is read with the
+  distinct hosts as the liquid and reports downloaded as a line; and the 35 hosts scanned latest as
+  nodes, the latest the largest (see "What is new" below). Every instrument is read with the
   pointer; a click on a host opens what its latest fresh scan found, the next step and links to
   `/r/<id>` and its PDF; the hologram zooms up to 4x inside its round window.
   - Edge: `GET /api/metrics?glass=1` (`worker/src/glass.ts`), on the metrics path so Access covers
@@ -212,21 +212,48 @@ github.com AT RISK 49; tls-v1-2.badssl.com:1012 EXPOSED 27. 20-530 ms per scan f
     so that a study not yet published is not named in this public repository.
   - Web: `web/src/views/Glass.tsx` renders the band from `App.tsx` (outside `.content`, so it is
     edge to edge) and fetches the instrument and its figures only on `/metrics` and only at 960 px
-    of width or more: three.js (640 kB, 169 kB gzipped) and the instrument's typeface (Rajdhani)
-    are their own chunk and no public page loads them; the main bundle grew by 3 kB. Under 960 px
+    of width or more: three.js (640 kB, 169 kB gzipped) is its own chunk and no public page loads
+    it; the main bundle grew by 3 kB. Under 960 px
     the view starts with its title as before. `web/src/glass/model.ts` (pure) maps the figures to
     the instruments; `demo.ts` gives `/metrics?demo=1` its emulated ones. The glass rests when
-    scrolled out of view, looks for new figures every five minutes, gives the GPU back when the
+    scrolled out of view, looks for new figures every fifteen minutes, gives the GPU back when the
     view is left, and stands still for a reader who prefers reduced motion (or `?still=1`).
   - Two things differ from the standalone build: a plain wheel scrolls the page (the glass sits on
     a page that scrolls), so the hologram zooms on a pinch, Ctrl or Cmd with the wheel, a
     double-click or its control; and the report links are relative.
-  - An exception to a standing decision, by the maintainer's request for this instrument: the
-    glass keeps its own palette and type (cyan and violet light on dark glass, literal colours in
-    `web/src/glass/geom.ts` and `glass.css`, nowhere else). Its stage colours are therefore not the
-    site's tokens: protected is cyan on the glass and green in the tables under it, with a key under
-    the hologram. Candidate, on the maintainer's word: give the nodes the site's stage colours.
-  - Tests 241 (glass-model 14, glass-data 10 against SQLite with the real schema, metrics-data 2, web 6). Checked
+  - What is new, the latest first, and the key (12 December 2026, the maintainer: "the first thing
+    I want to see are the new sites that were scanned since the last time I checked").
+    - The nodes are the 35 hosts scanned latest, no longer the most scanned, and a node's size is
+      its place among them (`nodeSize(place)`: the latest is the largest; the stage no longer
+      enters, colour says it). The six latest sit on the seats the callouts name.
+    - A host scanned since the last visit carries the mark of the new, a diamond about its node,
+      and its readout says which kind: NEW HOST (never scanned before that visit) or NEW SCAN (a
+      known host scanned again; cached answers count as scans). The line over the key says how
+      many and since when. A visit is one sitting: it ends when the glass has not been shown for
+      half an hour, and the next one compares with the figures the last one showed
+      (`web/src/glass/since.ts`, pure). One record in the browser's localStorage
+      (`qrl.glass.visit`), never sent; so it is per browser, and a first visit there counts the
+      last 24 hours.
+    - The key under the hologram is a row of buttons: each stage with its hosts to date, NO ANSWER
+      (unreachable and inconclusive), and NEW. A click seats the hosts of that entry alone, the
+      latest the largest; the same entry again, or Esc, brings back the latest of every stage.
+      Enter or the space bar do the same from the keyboard. For this the edge sends, of each
+      stage, its latest hosts up to the number of nodes (one statement, a window over the hosts;
+      it seeks as before, asked of the live database with EXPLAIN). A callout with no host is not
+      drawn.
+  - The glass wears the site (12 December 2026, the maintainer: "match the cosmos UI we have on
+    Artemis... by colors I mean the styles"). The exception this entry used to record is gone: no
+    palette or type of its own. `web/src/glass/palette.ts` holds the tokens of `theme.css` as the
+    browser resolves them (WebGL and SVG attributes cannot read a CSS variable) and is the only
+    file of the glass that names a colour; a browser test compares each with the live token, and
+    a unit test fails on a colour anywhere else under `web/src/glass`. Hosts are in the stage
+    colours of the tables under the glass (at risk is the gold accent, so the mark of the new is
+    plain white); the public scanner is gold in the radar and in the score chart, the two study
+    populations white and blue; figures, titles of what is read and links are gold. The type is
+    Titillium Web; Rajdhani is no longer a dependency or a download. Decision taken, say so if it
+    is wrong: a host that gave no answer is `--text-faint` on the glass (the token for
+    inconclusive), because `--stage-unreachable` is too dark to read as a point of light.
+  - Tests 256 (glass-model 17, glass-data 11 against SQLite with the real schema, glass-visit 4, glass-palette 5, metrics-data 2, web 8). Checked
     beyond the tests: the Worker's statements against the live database through wrangler (read
     only; 555 scans and 198 hosts, the totals the standalone build read from the same database
     that hour), the built page served by the local edge with the Access header

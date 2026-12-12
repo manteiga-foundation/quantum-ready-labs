@@ -2,6 +2,7 @@
 // instrument marks. All static SVG, drawn below the WebGL layer.
 import type { Board } from './board';
 import { C, CX, CY, H, W, el, rng, text } from './geom';
+import { K, tint } from './palette';
 
 /** Mirror about the bezel's vertical axis. The reference frame is symmetric about x = 671.5. */
 const mx = (x: number): number => 1343 - x;
@@ -65,17 +66,17 @@ function defs(svg: SVGSVGElement): void {
     [0.7, 1],
     [1, 0],
   ])
-    el('stop', { offset: o, 'stop-color': '#c9f6ff', 'stop-opacity': a }, bar);
+    el('stop', { offset: o, 'stop-color': K.text, 'stop-opacity': a }, bar);
 
   const glass = el('linearGradient', { id: 'glass', x1: 0, y1: 0, x2: 0, y2: 1 }, d);
-  el('stop', { offset: 0, 'stop-color': '#8fc9ea', 'stop-opacity': 0.1 }, glass);
-  el('stop', { offset: 0.5, 'stop-color': '#8fc9ea', 'stop-opacity': 0.035 }, glass);
-  el('stop', { offset: 1, 'stop-color': '#8fc9ea', 'stop-opacity': 0.1 }, glass);
+  el('stop', { offset: 0, 'stop-color': K.line, 'stop-opacity': 0.1 }, glass);
+  el('stop', { offset: 0.5, 'stop-color': K.line, 'stop-opacity': 0.035 }, glass);
+  el('stop', { offset: 1, 'stop-color': K.line, 'stop-opacity': 0.1 }, glass);
 
   const scr = el('radialGradient', { id: 'screen', gradientUnits: 'userSpaceOnUse', cx: CX, cy: CY, r: 620, gradientTransform: `translate(0 ${CY * 0.3}) scale(1 0.7)` }, d);
-  el('stop', { offset: 0, 'stop-color': '#3f86b4', 'stop-opacity': 0.07 }, scr);
-  el('stop', { offset: 0.45, 'stop-color': '#2a6088', 'stop-opacity': 0.05 }, scr);
-  el('stop', { offset: 1, 'stop-color': '#1d4566', 'stop-opacity': 0.04 }, scr);
+  el('stop', { offset: 0, 'stop-color': K.lineDim, 'stop-opacity': 0.07 }, scr);
+  el('stop', { offset: 0.45, 'stop-color': K.base, 'stop-opacity': 0.07 }, scr);
+  el('stop', { offset: 1, 'stop-color': K.base, 'stop-opacity': 0.05 }, scr);
 }
 
 function honeycomb(svg: SVGSVGElement): void {
@@ -99,14 +100,14 @@ function honeycomb(svg: SVGSVGElement): void {
       const fillRoll = r();
       if (a < 0.06) continue;
       const pts = Array.from({ length: 6 }, (_, i) => `${(x + R * Math.cos((i * Math.PI) / 3)).toFixed(1)},${(y + R * Math.sin((i * Math.PI) / 3)).toFixed(1)}`).join(' ');
-      el('polygon', { points: pts, fill: fillRoll > 0.62 ? `rgba(70,120,160,${(0.1 * a).toFixed(3)})` : 'none', stroke: `rgba(125,175,215,${(0.16 * a).toFixed(3)})`, 'stroke-width': 0.9 }, g);
+      el('polygon', { points: pts, fill: fillRoll > 0.62 ? tint(K.lineDim, +(0.1 * a).toFixed(3)) : 'none', stroke: tint(K.line, +(0.16 * a).toFixed(3)), 'stroke-width': 0.9 }, g);
     }
 }
 
 function bezel(svg: SVGSVGElement): void {
   const g = el('g', { 'data-part': 'bezel', fill: 'none' }, svg);
   // Light the glass sheds around its edge.
-  el('path', { d: OUTER, stroke: '#5fa8d8', 'stroke-width': 7, opacity: 0.16, filter: 'url(#haze)' }, g);
+  el('path', { d: OUTER, stroke: K.lineDim, 'stroke-width': 7, opacity: 0.16, filter: 'url(#haze)' }, g);
   el('path', { d: INNER, fill: 'url(#screen)' }, g);
   el('path', { d: `${OUTER} ${INNER}`, fill: 'url(#glass)', 'fill-rule': 'evenodd' }, g);
   el('path', { d: OUTER, stroke: C.line, 'stroke-width': 1.25, opacity: 0.6 }, g);
@@ -164,9 +165,9 @@ function reticle(svg: SVGSVGElement): void {
     const a = on(R2, 281);
     const tube =
       `M${m(347)},277.5 L${m(360)},276.8 Q${m(a)},277 ${m(a)},281 A${R2} ${R2} 0 0 ${s} ${m(a)},475 ` + `Q${m(a)},479 ${m(360)},479.2 L${m(347)},478.5`;
-    el('path', { d: `${tube} L${m(on(R1, 478.5))},478.5 A${R1} ${R1} 0 0 ${1 - s} ${m(on(R1, 277.5))},277.5 Z`, fill: 'rgba(120,200,255,0.09)' }, g);
-    el('path', { d: `M${m(on(R1, 277.5))},277.5 A${R1} ${R1} 0 0 ${s} ${m(on(R1, 478.5))},478.5`, stroke: '#6fb8f5', 'stroke-width': 5, opacity: 0.3, filter: 'url(#haze)' }, g);
-    el('path', { d: `M${m(on(R1, 277.5))},277.5 A${R1} ${R1} 0 0 ${s} ${m(on(R1, 478.5))},478.5`, stroke: '#b9e4fb', 'stroke-width': 1.7, opacity: 0.85, filter: 'url(#glow-soft)' }, g);
+    el('path', { d: `${tube} L${m(on(R1, 478.5))},478.5 A${R1} ${R1} 0 0 ${1 - s} ${m(on(R1, 277.5))},277.5 Z`, fill: tint(K.line, 0.09) }, g);
+    el('path', { d: `M${m(on(R1, 277.5))},277.5 A${R1} ${R1} 0 0 ${s} ${m(on(R1, 478.5))},478.5`, stroke: K.line, 'stroke-width': 5, opacity: 0.3, filter: 'url(#haze)' }, g);
+    el('path', { d: `M${m(on(R1, 277.5))},277.5 A${R1} ${R1} 0 0 ${s} ${m(on(R1, 478.5))},478.5`, stroke: K.text, 'stroke-width': 1.7, opacity: 0.85, filter: 'url(#glow-soft)' }, g);
     el('path', { d: tube, stroke: C.line, 'stroke-width': 1, opacity: 0.7 }, g);
     // Ticks inside the handle.
     let d = '';
@@ -234,11 +235,11 @@ function marks(svg: SVGSVGElement): void {
 
 function tags(svg: SVGSVGElement, board: Board): void {
   const g = el('g', { 'data-part': 'tags' }, svg);
-  el('polygon', { points: '132,100 273,118 252,136 132,125', fill: 'rgba(70,140,175,0.2)', stroke: 'rgba(150,205,235,0.22)', 'stroke-width': 0.7 }, g);
-  text(g, 140, 113.4, board.tagLeft, { size: 16.5, weight: 600, fill: '#a6e9f2', skew: 6.2, mid: true, spacing: 0.2, attrs: { textLength: 96, lengthAdjust: 'spacingAndGlyphs' } });
+  el('polygon', { points: '132,100 273,118 252,136 132,125', fill: tint(K.base, 0.34), stroke: tint(K.line, 0.3), 'stroke-width': 0.7 }, g);
+  text(g, 140, 113.4, board.tagLeft, { size: 16.5, weight: 600, fill: C.accent, skew: 6.2, mid: true, spacing: 0.2, attrs: { textLength: 96, lengthAdjust: 'spacingAndGlyphs' } });
   if (board.tagNotes) text(g, 133, 134.5, board.tagNotes[0], { size: 5.6, fill: C.inkDim, skew: 6, mid: true, spacing: 0.4, opacity: 0.9 });
-  el('polygon', { points: '1072,120 1212,105 1212,122 1093,136', fill: 'rgba(70,140,175,0.2)', stroke: 'rgba(150,205,235,0.22)', 'stroke-width': 0.7 }, g);
-  text(g, 1103, 123.6, board.tagRight, { size: 14.5, weight: 500, fill: '#a9e6f0', skew: -6.3, mid: true, spacing: 0.2, attrs: { textLength: 100, lengthAdjust: 'spacingAndGlyphs' } });
+  el('polygon', { points: '1072,120 1212,105 1212,122 1093,136', fill: tint(K.base, 0.34), stroke: tint(K.line, 0.3), 'stroke-width': 0.7 }, g);
+  text(g, 1103, 123.6, board.tagRight, { size: 14.5, weight: 500, fill: C.ink, skew: -6.3, mid: true, spacing: 0.2, attrs: { textLength: 100, lengthAdjust: 'spacingAndGlyphs' } });
   if (board.tagNotes) text(g, 1212, 129.5, board.tagNotes[1], { size: 5.6, fill: C.inkDim, skew: -6, mid: true, spacing: 0.4, opacity: 0.9, anchor: 'end' });
 }
 

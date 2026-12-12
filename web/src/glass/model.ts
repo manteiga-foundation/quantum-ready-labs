@@ -1,30 +1,46 @@
 // From the edge's figures to what the glass shows: which number goes on which instrument, in what
 // words. Pure (no DOM), so the mapping is tested without a browser: tests/glass-model.test.ts.
-import type { Board, Dossier, NodeInfo, TipText } from './board';
-import type { CheckId, GlassData, GlassHost, Population } from './data';
-import { CALLOUT_NODES, NODES } from './graph';
+import type { Board, Dossier, KeyItem, NodeInfo, TipText } from './board';
+import { SEATS, type CheckId, type GlassData, type GlassHost, type Population } from './data';
+import { NODES } from './graph';
 import type { P } from './types';
+import { K } from './palette';
 
 /**
- * Diameter of a host's node in stage pixels: a base, more for an exposed host, and more the more
- * recently it was scanned (the full bonus just after a scan, half of it two days later).
+ * Diameter of a host's node in stage pixels, by its place among the hosts on the glass, latest
+ * scan first: the latest is the largest and the first few stand clear of the rest. The stage does
+ * not enter: colour says it.
  */
-export function nodeSize(stage: string, ageHours: number): number {
-  return 3.4 + (stage === 'exposed' ? 4.4 : 0) + 4 * Math.pow(0.5, Math.max(0, ageHours) / 48);
+export function nodeSize(place: number): number {
+  const last = SEATS - 1;
+  return 3.2 + 5.8 * Math.pow(1 - Math.min(Math.max(place, 0), last) / last, 1.6);
 }
 
+/** How the reader is looking at the hosts. */
+export interface View {
+  /** When the figures of the last visit were counted (ms): hosts scanned after it are new. Null or absent: no visit on record, and the last 24 hours count. */
+  since?: number | null;
+  /** An entry of the key (a stage, `unreachable` for the hosts that gave no answer, `new`): its hosts alone take the seats. */
+  show?: string | null;
+}
+
+/** The mark of the new and its entry in the key: plain light, which no stage is. */
+export const NEW_COLOR = K.white;
+/** The seats the callouts name, the four with room for two lines of notes first: the latest hosts take them. */
+const NAMED = ['A', 'B', 'U', 'V', 'F', 'i'];
+const ASSESSED = new Set(['ready', 'protected', 'at-risk', 'exposed']);
+
 /**
- * Stage words as the scanner writes them. The colours are the hologram's own, chosen to read as
- * light on its dark glass: they are not the site's stage tokens, and the key under the hologram
- * says which is which.
+ * Stage words as the scanner writes them, each in the colour the stage has everywhere on the site
+ * (the stage tokens of theme.css). A host that gave no answer is faint, as in the tables.
  */
 export const STAGES: Record<string, { word: string; color: string }> = {
-  ready: { word: 'READY', color: '#8dffd9' },
-  protected: { word: 'PROTECTED', color: '#7fe9ff' },
-  'at-risk': { word: 'AT RISK', color: '#ffc48f' },
-  exposed: { word: 'EXPOSED', color: '#ff4a3d' },
-  unreachable: { word: 'UNREACHABLE', color: '#b497ff' },
-  inconclusive: { word: 'INCONCLUSIVE', color: '#b497ff' },
+  ready: { word: 'READY', color: K.ready },
+  protected: { word: 'PROTECTED', color: K.protected },
+  'at-risk': { word: 'AT RISK', color: K.accent },
+  exposed: { word: 'EXPOSED', color: K.exposed },
+  unreachable: { word: 'UNREACHABLE', color: K.textFaint },
+  inconclusive: { word: 'INCONCLUSIVE', color: K.textFaint },
 };
 
 const CHECKS: [CheckId, string][] = [
@@ -57,7 +73,7 @@ export function step(max: number, intervals: number): number {
 
 const scale = (s: number, intervals: number): string[] => Array.from({ length: intervals + 1 }, (_, i) => String(s * (intervals - i)));
 
-export function toBoard(d: GlassData): Board {
+export function toBoard(d: GlassData, view: View = {}): Board {
   const {
     web,
     studies: [first, second],
@@ -97,7 +113,7 @@ export function toBoard(d: GlassData): Board {
   type Host = GlassHost;
   const age = (h: Host): number => Math.max(0, (Date.parse(d.generatedAt) - Date.parse(h.lastAt)) / 3_600_000);
   const ago = (hours: number): string => (hours < 1 ? 'UNDER 1H AGO' : hours < 48 ? `${Math.round(hours)}H AGO` : `${Math.round(hours / 24)}D AGO`);
-  const stageOf = (h: Host): { word: string; color: string } => STAGES[h.stage] ?? { word: h.stage.toUpperCase(), color: '#b497ff' };
+  const stageOf = (h: Host): { word: string; color: string } => STAGES[h.stage] ?? { word: h.stage.toUpperCase(), color: K.textFaint };
   const flag = (v: boolean | null, yes: string, no: string): string => (v === true ? yes : v === false ? no : '—');
   const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
@@ -135,44 +151,59 @@ export function toBoard(d: GlassData): Board {
     };
   };
 
-  // Hosts onto nodes. The hologram has as many seats as it has nodes and the most scanned hosts
-  // take them; among those, the largest (exposed, recently scanned) sit on the seats drawn largest,
-  // so the hologram keeps its composition.
-  const seats = NODES.map((n, i) => ({ n, i })).sort((a, b) => b.n.size - a.n.size || a.i - b.i);
+  // What is new: scanned since the figures of the reader's last visit were counted.
+  const since = view.since ?? Date.parse(d.generatedAt) - 86_400_000;
+  const when = view.since === null || view.since === undefined ? 'IN THE LAST 24 H' : `SINCE ${minuteOf(new Date(since))} UTC`;
+  const fresh = (h: Host): boolean => Date.parse(h.lastAt) > since;
+  /** New, and never scanned before that visit. */
+  const unseen = (h: Host): boolean => fresh(h) && !!h.detail && Date.parse(h.detail.firstAt) > since;
+  const news = (h: Host): string => (unseen(h) ? 'NEW HOST' : 'NEW SCAN');
+
+  // Hosts onto nodes, latest scan first. The hologram has as many seats as it has nodes and the
+  // latest hosts take them (of the stage picked in the key, when one is): the latest is the largest
+  // node, and the six latest sit on the seats the callouts name, so they are read first.
+  const show = view.show ?? null;
+  const picked = (h: Host): boolean => (show === null ? true : show === 'new' ? fresh(h) : show === 'unreachable' ? !ASSESSED.has(h.stage) : h.stage === show);
+  const seats = [...NAMED, ...NODES.map((n, i) => ({ n, i })).filter(({ n }) => !NAMED.includes(n.id)).sort((a, b) => b.n.size - a.n.size || a.i - b.i).map(({ n }) => n.id)];
+  const latest = d.hosts.map((h, i) => ({ h, i, at: Date.parse(h.lastAt) })).sort((a, b) => b.at - a.at || a.i - b.i).map(({ h }) => h);
   const nodes: Record<string, NodeInfo> = {};
-  const seated = new Map<string, Host>();
-  d.hosts
-    .slice(0, seats.length)
-    .map((h, i) => ({ h, i, size: nodeSize(h.stage, age(h)) }))
-    .sort((a, b) => b.size - a.size || a.i - b.i)
-    .forEach(({ h, size }, k) => {
-      const id = seats[k].n.id;
-      seated.set(id, h);
-      nodes[id] = {
-        title: h.host.toUpperCase(),
-        rows: [
-          ['STAGE', stageOf(h).word],
-          ['SCORE', String(h.score)],
-          ['SCANS', String(h.scans)],
-          ['LAST SCAN', ago(age(h))],
-        ],
-        color: stageOf(h).color,
-        size,
-        detail: dossier(h),
-      };
-    });
   const callouts: NonNullable<Board['callouts']> = {};
-  for (const id of CALLOUT_NODES) {
-    const h = seated.get(id);
-    if (!h) {
-      callouts[id] = { label: 'NO HOST' };
-      continue;
-    }
-    callouts[id] = {
-      label: h.host.length > 26 ? `${h.host.slice(0, 25).toUpperCase()}…` : h.host.toUpperCase(),
-      notes: [`${stageOf(h).word} // SCORE ${h.score}`, `${h.scans} ${h.scans === 1 ? 'SCAN' : 'SCANS'} // ${ago(age(h))}`],
+  const seated = latest.filter(picked).slice(0, seats.length);
+  seated.forEach((h, place) => {
+    const id = seats[place];
+    nodes[id] = {
+      title: h.host.toUpperCase(),
+      rows: [
+        ['STAGE', stageOf(h).word],
+        ['SCORE', String(h.score)],
+        ['SCANS', String(h.scans)],
+        [fresh(h) ? news(h) : 'LAST SCAN', ago(age(h))],
+      ],
+      color: stageOf(h).color,
+      size: nodeSize(place),
+      fresh: fresh(h),
+      detail: dossier(h),
     };
-  }
+    // A callout with no host to name is not drawn.
+    if (NAMED.includes(id))
+      callouts[id] = {
+        label: h.host.length > 26 ? `${h.host.slice(0, 25).toUpperCase()}…` : h.host.toUpperCase(),
+        notes: [`${stageOf(h).word} // SCORE ${h.score}`, `${fresh(h) ? news(h) : `${h.scans} ${h.scans === 1 ? 'SCAN' : 'SCANS'}`} // ${ago(age(h))}`],
+      };
+  });
+
+  // The key: each stage with its hosts to date, then the new. A click on one seats its hosts alone.
+  const arrived = latest.filter(fresh).length;
+  const legend: KeyItem[] = [
+    ...['ready', 'protected', 'at-risk', 'exposed'].map((id) => ({ id, label: STAGES[id].word, color: STAGES[id].color, count: web.stages[id] ?? 0, on: show === id })),
+    { id: 'unreachable', label: 'NO ANSWER', color: STAGES.unreachable.color, count: Math.max(0, web.hosts - web.assessed), on: show === 'unreachable' },
+    { id: 'new', label: 'NEW', color: NEW_COLOR, count: arrived, on: show === 'new', mark: true },
+  ];
+  const hostsOf = (n: number): string => (n === 0 ? 'NO HOSTS' : n === 1 ? '1 HOST' : `${n} HOSTS`);
+  const on = legend.find((k) => k.on);
+  const legendNote = !on
+    ? `${arrived === 0 ? 'NOTHING' : arrived} NEW ${when} // LATEST SCANS LARGEST // CLICK A STAGE FOR ITS HOSTS`
+    : `${on.label}: ${on.id === 'new' ? `${hostsOf(seated.length)} SCANNED ${when}` : seated.length > 0 && (on.count ?? 0) > seated.length ? `THE ${seated.length} LATEST OF ${on.count} HOSTS` : hostsOf(seated.length)} // CLICK ${on.label} AGAIN FOR EVERY STAGE`;
 
   const pc1 = (f: number): string => `${(f * 100).toFixed(1)}%`;
   const three = [second, web, first];
@@ -290,7 +321,7 @@ export function toBoard(d: GlassData): Board {
     },
     nodes,
     callouts,
-    legend: ['ready', 'protected', 'at-risk', 'exposed', 'unreachable'].map((id) => ({ label: id === 'unreachable' ? 'NO ANSWER' : STAGES[id].word, color: STAGES[id].color })),
-    legendNote: 'LARGER: EXPOSED, AND SCANNED RECENTLY // CLICK A HOST FOR ITS FINDINGS',
+    legend,
+    legendNote,
   };
 }

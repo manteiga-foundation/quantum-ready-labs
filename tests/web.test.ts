@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { startVite, type ViteServer } from './vite';
+import { K } from '../web/src/glass/palette';
 
 // The views, in real Chromium, against the emulated scans (?demo=<fixture> replays a recorded
 // event stream with short delays, so the live behaviour is deterministic and offline).
@@ -851,7 +852,7 @@ describe('the glass: the head of the private metrics view', () => {
   const settle = (page: Page) => page.waitForTimeout(160);
   /** Where the stage sits on the page, and its scale. */
   const stage = (page: Page) => page.evaluate(`(() => { const r = document.querySelector('.glass-stage').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, k: r.width / 1344 }; })()`) as Promise<{ x: number; y: number; w: number; h: number; k: number }>;
-  type Seat = { id: string; x: number; y: number; r: number };
+  type Seat = { id: string; x: number; y: number; r: number; host: string | null; fresh: boolean };
   /** The nodes of the hologram, in page coordinates. */
   const nodes = (page: Page) => page.evaluate('window.__glass.nodes()') as Promise<Seat[]>;
   const node = async (page: Page, id: string) => (await nodes(page)).find((n) => n.id === id)!;
@@ -927,6 +928,35 @@ describe('the glass: the head of the private metrics view', () => {
     await page.context().close();
   });
 
+  test('the glass wears the site: its palette is the theme\'s tokens as the browser resolves them, and its type is the site\'s', async () => {
+    const { page, errors } = await openGlass();
+    // Each token of theme.css, resolved by the browser (it mixes them in oklab) and read back as a pixel.
+    const live = (await page.evaluate(`(() => {
+      const probe = document.createElement('i'); document.body.appendChild(probe);
+      const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d', { willReadFrequently: true });
+      const hex = (name) => { probe.style.color = 'var(--' + name + ')'; g.clearRect(0, 0, 1, 1); g.fillStyle = getComputedStyle(probe).color; g.fillRect(0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return '#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); };
+      const out = {}; for (const n of ['base', 'accent', 'bg', 'bg-raised', 'line', 'line-dim', 'text', 'text-dim', 'text-faint', 'accent-text', 'stage-exposed', 'stage-at-risk', 'stage-protected', 'stage-ready', 'stage-inconclusive']) out[n] = hex(n);
+      probe.remove(); return out;
+    })()`)) as Record<string, string>;
+    expect(live).toEqual({ base: K.base, accent: K.accent, bg: K.bg, 'bg-raised': K.bgRaised, line: K.line, 'line-dim': K.lineDim, text: K.text, 'text-dim': K.textDim, 'text-faint': K.textFaint, 'accent-text': K.accentText, 'stage-exposed': K.exposed, 'stage-at-risk': K.accent, 'stage-protected': K.protected, 'stage-ready': K.ready, 'stage-inconclusive': K.textFaint });
+
+    // What is drawn uses them: the key's dots are the stage colours of the tables below, the mark of the new is plain light.
+    const drawn = (await page.evaluate(`({ dots: [...document.querySelectorAll('.glass-stage [data-key] circle')].map((c) => c.getAttribute('fill')), mark: document.querySelector('.glass-stage [data-new] path').getAttribute('stroke'), tag: [...document.querySelectorAll('.glass-stage text')].find((t) => t.textContent === 'QRL // METRICS').getAttribute('fill'), family: getComputedStyle(document.querySelector('.glass-stage text')).fontFamily, site: getComputedStyle(document.querySelector('.metrics h1')).fontFamily, room: getComputedStyle(document.querySelector('.glass-room')).backgroundImage })`)) as { dots: string[]; mark: string; tag: string; family: string; site: string; room: string };
+    expect(drawn.dots).toEqual([K.ready, K.protected, K.accent, K.exposed, K.textFaint]);
+    expect(drawn.mark).toBe(K.white);
+    expect(drawn.tag).toBe(K.accentText);
+    const stageColor = (id: string) => page.evaluate(`(() => { const i = document.createElement('i'); i.style.color = 'var(--stage-${id})'; document.body.appendChild(i); const c = getComputedStyle(i).color; i.remove(); return c; })()`);
+    expect(await stageColor('exposed')).toBe('rgb(224, 90, 79)');
+    // One typeface on the page: the site's. The one the instrument once carried is not fetched.
+    expect(drawn.family).toBe(drawn.site);
+    expect(drawn.family).toContain('Titillium Web');
+    expect(drawn.room).toContain('radial-gradient');
+    const fetched = (await page.evaluate(`[...performance.getEntriesByType('resource').map((e) => e.name), ...[...document.fonts].map((f) => f.family)].filter((s) => /rajdhani/i.test(s))`)) as string[];
+    expect(fetched).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('the instruments answer the pointer: a bar gives its day, the radar its axis, a node its host', async () => {
     const { page, errors } = await openGlass();
     const { k } = await stage(page);
@@ -946,9 +976,11 @@ describe('the glass: the head of the private metrics view', () => {
     expect(await read(axis.x + 2 * k, axis.y)).toEqual(['TLS 1.3', 'ALL STUDIES', 'WEB', 'SAMPLE', '89.9%', '90.0%', '85.0%']);
     const band = await centre(page, '.glass-stage [data-chart="line"][data-id="right"] [data-x="4"]');
     expect(await read(band.x + 3 * k, band.y - 45 * k)).toEqual(['SCORE 75–84', 'SAMPLE', 'WEB', 'ALL STUDIES', '15.0%', '36.8%', '27.7%']);
-    // A node is a host: stage, score, scans, and how long ago it was last scanned.
-    const a = await node(page, 'A');
-    expect(await read(a.x + 1, a.y + 1)).toEqual(['HOST-05.EXAMPLE', 'STAGE', 'SCORE', 'SCANS', 'LAST SCAN', 'EXPOSED', '24', '56', '10H AGO']);
+    // A node is a host: stage, score, scans, and how long ago it was last scanned (a new scan, on this first visit).
+    const b = await node(page, 'B');
+    expect(await read(b.x + 1, b.y + 1)).toEqual(['HOST-05.EXAMPLE', 'STAGE', 'SCORE', 'SCANS', 'NEW SCAN', 'EXPOSED', '24', '56', '10H AGO']);
+    const old = (await nodes(page)).find((n) => n.host === 'HOST-21.EXAMPLE')!;
+    expect(await read(old.x + 1, old.y + 1)).toEqual(['HOST-21.EXAMPLE', 'STAGE', 'SCORE', 'SCANS', 'LAST SCAN', 'EXPOSED', '24', '40', '26H AGO']);
     // Off the instruments the readout closes.
     const st = await stage(page);
     expect(await read(st.x + 672 * k, st.y + 60 * k)).toBeNull();
@@ -959,9 +991,9 @@ describe('the glass: the head of the private metrics view', () => {
   test('a click on a host opens what its latest scan found, with links to its report on this site; Esc closes it', async () => {
     const { page, errors } = await openGlass();
     const all = await nodes(page);
-    // The largest node is the exposed host scanned ten hours before the figures were read.
-    const a = [...all].sort((p, q) => q.r - p.r)[0];
-    expect(a.id).toBe('A');
+    // The exposed host scanned ten hours before the figures were read: the second latest, on the second seat.
+    const a = all.find((n) => n.host === 'HOST-05.EXAMPLE')!;
+    expect(a.id).toBe('B');
     await page.mouse.click(a.x, a.y);
     await settle(page);
     expect(await shown(page, 'panel')).toBe(true);
@@ -1039,9 +1071,108 @@ describe('the glass: the head of the private metrics view', () => {
     await page.context().close();
   });
 
+  test('the hosts scanned since the last visit carry a mark, the latest scan is the largest node, and a stage picked in the key seats its hosts alone', async () => {
+    const { page, errors } = await openGlass();
+    const named = async () => (await nodes(page)).filter((n) => n.host);
+    const hosts = async () => (await named()).map((n) => n.host).sort();
+    const marks = () => page.evaluate(`[...document.querySelectorAll('.glass-stage [data-new]')].map((g) => { const r = g.getBoundingClientRect(); return { id: g.getAttribute('data-new'), x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, shown: g.getAttribute('opacity') !== '0' }; })`) as Promise<{ id: string; x: number; y: number; w: number; shown: boolean }[]>;
+    const key = (id: string) => page.locator(`.glass-stage [data-key="${id}"]`);
+    const note = () => page.locator('.glass-stage [data-part="key"] [data-note]').textContent();
+    const { k } = await stage(page);
+
+    // A first visit: the last 24 hours count. Six hosts, each with the mark about its node.
+    expect((await named()).length).toBe(35);
+    const fresh = (await named()).filter((n) => n.fresh);
+    expect(fresh.map((n) => n.host).sort()).toEqual(['HOST-01.EXAMPLE', 'HOST-03.EXAMPLE', 'HOST-05.EXAMPLE', 'HOST-09.EXAMPLE', 'HOST-13.EXAMPLE', 'HOST-17.EXAMPLE']);
+    const drawn = await marks();
+    expect(drawn.map((m) => m.id).sort()).toEqual(fresh.map((n) => n.id).sort());
+    for (const m of drawn) {
+      const n = fresh.find((f) => f.id === m.id)!;
+      expect(Math.hypot(m.x - n.x, m.y - n.y)).toBeLessThan(1.5);
+      // Wider than the node's core, so the node shows inside it.
+      expect(m.w).toBeGreaterThan(n.r * k * 2);
+      expect(m.shown).toBe(true);
+    }
+    expect(await note()).toBe('6 NEW IN THE LAST 24 H // LATEST SCANS LARGEST // CLICK A STAGE FOR ITS HOSTS');
+    // The latest scan is the largest node, and the callouts name the six latest: the six new ones.
+    expect([...(await named())].sort((p, q) => q.r - p.r)[0].host).toBe('HOST-01.EXAMPLE');
+    expect((await page.evaluate(`[...document.querySelectorAll('.glass-stage [data-callout]')].map((g) => g.querySelector('text').textContent).sort()`)) as string[]).toEqual(fresh.map((n) => n.host!).sort());
+    expect(await key('exposed').textContent()).toBe('EXPOSED19');
+    expect(await key('new').textContent()).toBe('NEW6');
+
+    // EXPOSED in the key: the exposed hosts alone, two of them new.
+    await key('exposed').click();
+    await settle(page);
+    expect(await hosts()).toEqual(['HOST-05.EXAMPLE', 'HOST-13.EXAMPLE', 'HOST-21.EXAMPLE', 'HOST-29.EXAMPLE', 'HOST-37.EXAMPLE']);
+    expect(await key('exposed').getAttribute('aria-pressed')).toBe('true');
+    expect(await key('ready').getAttribute('aria-pressed')).toBe('false');
+    expect(await note()).toBe('EXPOSED: THE 5 LATEST OF 19 HOSTS // CLICK EXPOSED AGAIN FOR EVERY STAGE');
+    expect(await page.locator('.glass-stage [data-callout]').count()).toBe(5);
+    expect((await marks()).length).toBe(2);
+    // A host there opens its findings as anywhere.
+    const first = (await named()).find((n) => n.host === 'HOST-05.EXAMPLE')!;
+    expect(first.id).toBe('A');
+    await page.mouse.click(first.x, first.y);
+    await settle(page);
+    expect(await shown(page, 'panel')).toBe(true);
+    expect(await page.locator('.glass-stage [data-panel="title"]').textContent()).toBe('HOST-05.EXAMPLE');
+
+    // Another entry takes its place and puts the panel away: the hosts that gave no answer had no seat before.
+    await key('unreachable').click();
+    await settle(page);
+    expect(await shown(page, 'panel')).toBe(false);
+    expect(await hosts()).toEqual(['HOST-08.EXAMPLE', 'HOST-16.EXAMPLE', 'HOST-24.EXAMPLE', 'HOST-32.EXAMPLE', 'HOST-40.EXAMPLE']);
+    expect(await key('exposed').getAttribute('aria-pressed')).toBe('false');
+    expect((await marks()).length).toBe(0);
+    // The same entry again: the latest of every stage.
+    await key('unreachable').click();
+    await settle(page);
+    expect((await named()).length).toBe(35);
+    // NEW: the new ones alone. By keyboard, and Esc steps back out.
+    await key('new').focus();
+    await page.keyboard.press('Enter');
+    await settle(page);
+    expect(await hosts()).toEqual(fresh.map((n) => n.host).sort());
+    expect(await note()).toBe('NEW: 6 HOSTS SCANNED IN THE LAST 24 H // CLICK NEW AGAIN FOR EVERY STAGE');
+    expect(await page.evaluate(`document.activeElement && document.activeElement.getAttribute('data-key')`)).toBe('new');
+    await page.keyboard.press('Escape');
+    await settle(page);
+    expect((await named()).length).toBe(35);
+
+    // Zoomed, a mark whose node has left the lens is put away with it.
+    const far = fresh.find((n) => n.id === 'V')!;
+    const near = fresh.find((n) => n.id === 'B')!;
+    await page.mouse.move(near.x, near.y);
+    await page.keyboard.down('Control');
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -40);
+    await page.keyboard.up('Control');
+    await settle(page);
+    const zoomed = await marks();
+    expect(zoomed.find((m) => m.id === near.id)!.shown).toBe(true);
+    expect(zoomed.find((m) => m.id === far.id)!.shown).toBe(false);
+
+    // What was shown is kept in this browser, for the next visit to compare with.
+    const at = Date.parse('2026-12-10T23:41:07.000Z');
+    const kept = JSON.parse((await page.evaluate(`localStorage.getItem('qrl.glass.visit')`)) as string) as { since: number | null; seen: number };
+    expect(kept).toMatchObject({ since: null, seen: at });
+    // A later visit: the figures last shown were counted twelve hours before these, two hours of wall clock ago.
+    await page.evaluate(`localStorage.setItem('qrl.glass.visit', JSON.stringify({ since: null, seen: ${at - 12 * 3_600_000}, at: Date.now() - 2 * 3600000 }))`);
+    await page.reload();
+    await ready(page);
+    expect((await named()).filter((n) => n.fresh).map((n) => n.host).sort()).toEqual(['HOST-01.EXAMPLE', 'HOST-05.EXAMPLE', 'HOST-09.EXAMPLE']);
+    expect((await marks()).length).toBe(3);
+    expect(await note()).toBe('3 NEW SINCE 10 DEC 11:41 UTC // LATEST SCANS LARGEST // CLICK A STAGE FOR ITS HOSTS');
+    // A reload within the same visit keeps comparing with the same moment.
+    await page.reload();
+    await ready(page);
+    expect((await marks()).length).toBe(3);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('new figures redraw the instruments in place and keep an open panel open', async () => {
     const { page, errors } = await openGlass();
-    const a = await node(page, 'A');
+    const a = await node(page, 'B');
     await page.mouse.click(a.x, a.y);
     await settle(page);
     await page.evaluate(`(async () => { const { demoGlass } = await import('/src/glass/demo.ts'); const d = demoGlass(); d.generatedAt = '2026-12-11T00:05:00.000Z'; d.totals.scans = 512; d.hosts[4].score = 31; window.__glass.update(d); })()`);

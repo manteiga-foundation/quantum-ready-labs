@@ -59,7 +59,22 @@ export interface NodeInfo {
   color: string;
   /** Diameter of the bright core in stage pixels; absent, the node keeps the size traced from the reference. */
   size?: number;
+  /** Scanned since the reader's last visit: the node carries the mark of the new. */
+  fresh?: boolean;
   detail?: Dossier;
+}
+
+/** An entry of the key under the hologram. A click on it seats its hosts alone; a second click, every stage again. */
+export interface KeyItem {
+  id: string;
+  label: string;
+  color: string;
+  /** Hosts to date. */
+  count?: number;
+  /** The one picked. */
+  on?: boolean;
+  /** Drawn with the mark of the new instead of a dot. */
+  mark?: boolean;
 }
 
 export interface Board {
@@ -80,7 +95,7 @@ export interface Board {
   /** What each node of the hologram stands for, by node id. */
   nodes?: Record<string, NodeInfo>;
   callouts?: Record<string, { label: string; notes?: string[] }>;
-  /** Key to the node colours, drawn under the hologram, and a line on what their sizes mean. */
-  legend?: { label: string; color: string }[];
+  /** Key to the node colours, drawn under the hologram, and a line on what is new and what the sizes mean. */
+  legend?: KeyItem[];
   legendNote?: string;
 }

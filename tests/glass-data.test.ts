@@ -170,7 +170,7 @@ test('the last seven days and the last seven weeks, in UTC as the rest of the vi
   expect(g.before).toEqual({ ready: 0, protected: 0, atRisk: 1, exposed: 0 });
 });
 
-test('hosts come most scanned first, each with what its latest fresh scan found', async () => {
+test('hosts come latest first, each with what its latest fresh scan found', async () => {
   const g = await glassData(seeded().d1, NOW);
   expect(g.hosts.map((h) => [h.host, h.scans])).toEqual([
     ['a.example', 3],
@@ -208,9 +208,31 @@ test('hosts come most scanned first, each with what its latest fresh scan found'
   expect(d.detail).toMatchObject({ address: null, ms: null, tls13: null, tls12: null, rsaKeyTransport: null, hybrid: [], protocol: null, cipher: null, subject: null, notAfter: null, trusted: null, nextStep: '' });
 });
 
-test('no more hosts are returned than the hologram has nodes, and an empty database answers with zeros', async () => {
-  const many = Array.from({ length: SEATS + 5 }, (_, i): Scan => ({ host: `h${i}.example`, stage: 'protected', score: 85, at: NOW - i * HOUR, found: hybrid }));
-  expect((await glassData(open(many).d1, NOW)).hosts.length).toBe(SEATS);
+test('the latest scan decides the order, not the number of scans', async () => {
+  const scans: Scan[] = [
+    ...Array.from({ length: 5 }, (_, i): Scan => ({ host: 'often.example', stage: 'protected', score: 85, at: NOW - 30 * DAY - i * HOUR, found: hybrid })),
+    { host: 'once.example', stage: 'at-risk', score: 47, at: NOW - HOUR, found: classical },
+  ];
+  expect((await glassData(open(scans).d1, NOW)).hosts.map((h) => [h.host, h.scans])).toEqual([
+    ['once.example', 1],
+    ['often.example', 5],
+  ]);
+});
+
+test('each stage sends no more hosts than the hologram has nodes, its latest, so that a stage picked in the key can fill the glass; an empty database answers with zeros', async () => {
+  // Forty protected hosts scanned in the last two days, and three exposed ones a month ago.
+  const many = [
+    ...Array.from({ length: SEATS + 5 }, (_, i): Scan => ({ host: `h${i}.example`, stage: 'protected', score: 85, at: NOW - i * HOUR, found: hybrid })),
+    ...Array.from({ length: 3 }, (_, i): Scan => ({ host: `x${i}.example`, stage: 'exposed', score: 24, at: NOW - 30 * DAY - i * HOUR, found: legacy })),
+  ];
+  const { hosts } = await glassData(open(many).d1, NOW);
+  expect(hosts.length).toBe(SEATS + 3);
+  expect(hosts.slice(0, SEATS).map((h) => h.host)).toEqual(Array.from({ length: SEATS }, (_, i) => `h${i}.example`));
+  expect(hosts.slice(SEATS).map((h) => [h.host, h.stage])).toEqual([
+    ['x0.example', 'exposed'],
+    ['x1.example', 'exposed'],
+    ['x2.example', 'exposed'],
+  ]);
   const none = await glassData(open([]).d1, NOW);
   expect(none.totals).toEqual({ scans: 0, hosts: 0, failures: 0, downloads: 0, opens: 0, views: 0, requests: 0, medianScore: 0 });
   expect(none.populations.web).toEqual({ label: 'WEB', hosts: 0, assessed: 0, stages: { exposed: 0, 'at-risk': 0, protected: 0, ready: 0 }, checks: { tls13: 0, hybrid: 0, noRsa: 0, trusted: 0, shortCert: 0, ecdsa: 0, h2: 0, noTls12: 0 }, bands: Array(11).fill(0) });

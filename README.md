@@ -91,13 +91,15 @@ from it and a test keeps the note's lead sentence in step with the file.
 ## The metrics view
 
 `/metrics` is the maintainer's private view, behind Cloudflare Access: how the scanner is used,
-never who uses it. Its head is the glass, a holographic overview drawn with three.js. The 35 most
-scanned hosts are its nodes, colored by stage and larger when exposed or scanned recently; around
-them, the share of hosts passing eight checks (for the public scanner and two study populations), the
-stage mix over time, the distribution of scores, page views and scans. Every instrument is read
-with the pointer, and the hologram zooms.
+never who uses it. Its head is the glass, a holographic overview drawn with three.js in the
+site's own palette and type. The 35 hosts scanned latest are its nodes, colored by stage, the
+latest scan the largest; a host scanned since the maintainer last looked carries a diamond, and
+the six latest are named on the glass. A click on a stage in the key under the hologram (or on
+NEW) leaves only its hosts on the nodes. Around them: the share of hosts passing eight checks (for
+the public scanner and two study populations), the stage mix over time, the distribution of
+scores, page views and scans. Every instrument is read with the pointer, and the hologram zooms.
 
-![The glass at the head of the metrics view: a hologram of hosts as nodes over a wire terrain, a radar of eight checks, three meters, the stage mix, the score distribution and two charts of glass bars](docs/readme/metrics-glass.png)
+![The glass at the head of the metrics view, in the site's blue and gold: a hologram of hosts as nodes over a wire terrain, six of them marked new with a diamond and named, a key of stages under it, a radar of eight checks, three meters, the stage mix, the score distribution and two charts of glass bars](docs/readme/metrics-glass.png)
 
 A click on a host opens what its latest scan found, the one next step, and links to its report
 and PDF.
@@ -111,7 +113,8 @@ results, every host tested, studies, failures and where scans come from.
 
 The pictures show emulated figures and invented hosts: `/metrics?demo=1` on the development
 server. The glass is fetched only by this view, on a screen 960 pixels wide or more, so no public
-page carries three.js.
+page carries three.js. What "last looked" means is kept in the maintainer's browser and nowhere
+else: one record in its local storage, never sent.
 
 ## In the press
 
@@ -151,7 +154,7 @@ at once end with a worst-first summary.
 ```
 bunx playwright install chromium     # once: the browser the view tests and the PDF renderer use
 bun run check                        # TypeScript, all three projects
-bun run test                         # 241 tests: engine, edge policy, templates, languages, views in Chromium, renderer
+bun run test                         # 256 tests: engine, edge policy, templates, languages, views in Chromium, renderer
 bun run dev                          # the views on http://127.0.0.1:5180
 ```
 

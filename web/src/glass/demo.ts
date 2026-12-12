@@ -22,7 +22,10 @@ function host(i: number): GlassHost {
   const stage = STAGE_CYCLE[i % 8];
   const name = `host-${String(i + 1).padStart(2, '0')}.example`;
   // The report links open the emulated result of the same stage.
-  const base = { id: `demo-${stage}`, port: 443, firstAt: '2026-10-20T12:00:00.000Z', verdict: WORDS[stage][0], nextStep: WORDS[stage][1] };
+  const lastAt = iso(AT - (AGE[i % 8] + i) * HOUR);
+  // One host in twelve was scanned once, that time: a host the scanner had never seen.
+  const once = i % 12 === 0;
+  const base = { id: `demo-${stage}`, port: 443, firstAt: once ? lastAt : '2026-10-20T12:00:00.000Z', verdict: WORDS[stage][0], nextStep: WORDS[stage][1] };
   const none = { address: null, ms: null, tls13: null, tls12: null, rsaKeyTransport: null, hybrid: [], protocol: null, cipher: null, alpn: null, subject: null, issuer: null, key: null, notBefore: null, notAfter: null, trusted: null };
   const answered = { address: `192.0.2.${i + 1}`, ms: 100 + i, subject: name, trusted: true };
   let detail: HostDetail;
@@ -31,7 +34,7 @@ function host(i: number): GlassHost {
     detail = { ...base, ...answered, tls13: false, tls12: true, rsaKeyTransport: true, hybrid: [], protocol: 'TLSv1.2', cipher: 'ECDHE-RSA-AES256-GCM-SHA384', alpn: 'http/1.1', issuer: 'Example Issuing CA R1', key: 'RSA-2048', notBefore: '2026-06-01T00:00:00.000Z', notAfter: '2027-06-01T00:00:00.000Z' };
   else
     detail = { ...base, ...answered, tls13: true, tls12: stage !== 'ready', rsaKeyTransport: false, hybrid: stage === 'at-risk' ? [] : ['X25519MLKEM768'], protocol: 'TLSv1.3', cipher: 'TLS_AES_256_GCM_SHA384', alpn: 'h2', issuer: 'Example Issuing CA E1', key: 'EC-P256', notBefore: '2026-11-01T00:00:00.000Z', notAfter: '2027-01-30T00:00:00.000Z' };
-  return { host: name, stage, score: Math.max(0, SCORE[stage] - (i % 4)), scans: 60 - i, lastAt: iso(AT - (AGE[i % 8] + i) * HOUR), detail };
+  return { host: name, stage, score: Math.max(0, SCORE[stage] - (i % 4)), scans: once ? 1 : 60 - i, lastAt, detail };
 }
 
 const week = (end: string, scans: number, hosts: number, downloads: number, ready: number, prot: number, atRisk: number, exposed: number) => ({ end, scans, hosts, downloads, ready, protected: prot, atRisk, exposed });

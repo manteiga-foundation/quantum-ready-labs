@@ -2,6 +2,7 @@
 // scaffolding (grids, scales, labels) of the two bar charts. The bars themselves are WebGL.
 import type { BarBoard, Board, LineBoard, TipText } from './board';
 import { C, FLAGS, type P, clamp, closedSpline, el, fit, legend, lerp, quad, spline, text, unquad } from './geom';
+import { K, SERIES, tint } from './palette';
 
 /** A readout and the point on the stage it belongs to. */
 export interface Tip extends TipText {
@@ -26,9 +27,9 @@ const pct = (f: number): string => `${(f * 100).toFixed(1)}%`;
 const RADAR = { cx: 222.5, cy: 266.5, r: 68.5, rings: [15, 35, 55.5, 68.5] };
 // Axis order: N, NE, E, SE, S, SW, W, NW. Values are fractions of the outer ring.
 const RADAR_SERIES = [
-  { id: 'field', color: C.green, fill: 'rgba(90,220,170,0.03)', width: 0.9, smooth: true, dots: false, v: [0.68, 0.5, 0.55, 0.7, 0.62, 0.66, 0.7, 0.72] },
-  { id: 'cyan', color: '#63d9ea', fill: 'rgba(70,150,220,0.08)', width: 1.15, smooth: false, dots: true, v: [0.62, 0.77, 0.8, 0.73, 0.6, 0.73, 0.83, 0.59] },
-  { id: 'violet', color: C.violet, fill: 'rgba(90,100,210,0.12)', width: 1.25, smooth: false, dots: true, v: [0.85, 0.57, 0.64, 0.42, 0.85, 0.49, 0.61, 0.39] },
+  { id: 'field', color: SERIES.second, fill: tint(SERIES.second, 0.04), width: 0.9, smooth: true, dots: false, v: [0.68, 0.5, 0.55, 0.7, 0.62, 0.66, 0.7, 0.72] },
+  { id: 'cyan', color: SERIES.web, fill: tint(SERIES.web, 0.07), width: 1.15, smooth: false, dots: true, v: [0.62, 0.77, 0.8, 0.73, 0.6, 0.73, 0.83, 0.59] },
+  { id: 'violet', color: SERIES.first, fill: tint(SERIES.first, 0.06), width: 1.25, smooth: false, dots: true, v: [0.85, 0.57, 0.64, 0.42, 0.85, 0.49, 0.61, 0.39] },
 ];
 const RADAR_LABELS: { at: P; anchor: 'start' | 'middle' | 'end'; skew: number }[] = [
   { at: [227, 187], anchor: 'middle', skew: 3 },
@@ -54,14 +55,14 @@ export function buildRadar(svg: SVGSVGElement, board: Board): Live {
   const br = el('g', { fill: 'none', stroke: C.line, 'stroke-width': 1.2, opacity: 0.75 }, g);
   for (const d of ['M131,168 L113,167 V175', 'M313,186 L327.5,187.5 V203', 'M101.7,340 V355 L118,356', 'M300,360 H316.7 V345']) el('path', { d }, br);
 
-  el('circle', { cx: RADAR.cx, cy: RADAR.cy, r: RADAR.rings[2], fill: 'rgba(60,100,170,0.07)' }, g);
+  el('circle', { cx: RADAR.cx, cy: RADAR.cy, r: RADAR.rings[2], fill: tint(K.line, 0.06) }, g);
   const grid = el('g', { fill: 'none', stroke: C.line }, g);
   RADAR.rings.forEach((r, i) => el('circle', { 'data-ring': i, cx: RADAR.cx, cy: RADAR.cy, r, 'stroke-width': i === 3 ? 1 : 0.7, opacity: i === 3 ? 0.55 : 0.3 }, grid));
   for (let i = 0; i < 8; i++) {
     const [x, y] = radarPoint(i, 1.07);
     el('line', { 'data-axis': i, x1: RADAR.cx, y1: RADAR.cy, x2: x, y2: y, 'stroke-width': 0.7, opacity: 0.38 }, grid);
     const l = RADAR_LABELS[i];
-    text(g, l.at[0], l.at[1], board.radar.axes[i] ?? '', { size: 9, fill: '#c3d0da', anchor: l.anchor, mid: true, skew: l.skew, spacing: 0.25 });
+    text(g, l.at[0], l.at[1], board.radar.axes[i] ?? '', { size: 9, fill: C.ink, anchor: l.anchor, mid: true, skew: l.skew, spacing: 0.25 });
   }
 
   if (board.radar.legend) legend(g, 222, 371.5, board.radar.legend.map((label, k) => ({ label, color: RADAR_SERIES[k].color })), { centred: true });
@@ -69,14 +70,14 @@ export function buildRadar(svg: SVGSVGElement, board: Board): Live {
   const shapes = RADAR_SERIES.map((base, k) => {
     const s = { ...base, v: board.radar.series?.[k] ?? base.v };
     const path = el('path', { 'data-series': s.id, fill: s.fill, stroke: s.color, 'stroke-width': s.width, 'stroke-linejoin': 'round', opacity: s.smooth ? 0.55 : 1, filter: 'url(#glow-text)' }, g);
-    const dots = s.dots ? s.v.map(() => el('circle', { r: s.id === 'cyan' ? 2.2 : 2, fill: s.id === 'cyan' ? '#8cf0f5' : '#e9a2ff', filter: 'url(#glow-soft)' }, g)) : [];
+    const dots = s.dots ? s.v.map(() => el('circle', { r: s.id === 'cyan' ? 2.2 : 2, fill: s.id === 'cyan' ? K.accentText : K.white, filter: 'url(#glow-soft)' }, g)) : [];
     return { s, path, dots };
   });
 
   // The mark of the axis being read: the spoke, and a ring on each series where it crosses.
   const mark = el('g', { 'data-mark': 'radar', ...MARK }, g);
-  const spoke = el('line', { x1: RADAR.cx, y1: RADAR.cy, stroke: '#e9f8ff', 'stroke-width': 1.1 }, mark);
-  const rings = RADAR_SERIES.map((s) => el('circle', { r: 3.6, fill: 'none', stroke: s.id === 'field' ? '#b9f5d6' : '#ffffff', 'stroke-width': 1 }, mark));
+  const spoke = el('line', { x1: RADAR.cx, y1: RADAR.cy, stroke: C.ink, 'stroke-width': 1.1 }, mark);
+  const rings = RADAR_SERIES.map((s) => el('circle', { r: 3.6, fill: 'none', stroke: K.white, 'stroke-width': 1 }, mark));
   let held = -1;
   const now: P[][] = [];
   const place = (): void => rings.forEach((c, k) => (c.setAttribute('cx', now[k][held][0].toFixed(2)), c.setAttribute('cy', now[k][held][1].toFixed(2))));
@@ -119,9 +120,9 @@ export function buildRadar(svg: SVGSVGElement, board: Board): Live {
 // --------------------------------------------------------------------------------- meters
 
 const METERS = [
-  { y: 423, vy: 413.3, ly: 423.6, from: '#3a66b4', mid: '#48a6dc', to: '#69efcc', ink: '#84e6f2', icon: 'gear' },
-  { y: 449, vy: 438.5, ly: 448.6, from: '#4266bc', mid: '#5594ec', to: '#69cdf6', ink: '#86c2f6', icon: 'helix' },
-  { y: 477, vy: 462, ly: 471.8, from: '#6a59c4', mid: '#a274ee', to: '#f7a0dc', ink: '#e59cf3', icon: 'swirl' },
+  { y: 423, vy: 413.3, ly: 423.6, from: K.base, mid: K.lineDim, to: K.line, ink: C.accent, icon: 'gear' },
+  { y: 449, vy: 438.5, ly: 448.6, from: K.base, mid: K.lineDim, to: K.line, ink: C.accent, icon: 'helix' },
+  { y: 477, vy: 462, ly: 472.8, from: K.base, mid: K.lineDim, to: K.line, ink: C.accent, icon: 'swirl' },
 ] as const;
 const METER = { x: 123, w: 145, h: 12.4, pad: 2.3, full: 137.5 };
 
@@ -161,12 +162,12 @@ export function buildMeters(svg: SVGSVGElement, board: Board): Live {
     const clipRect = el('rect', { x: METER.x + METER.pad, y: m.y - METER.h / 2 + METER.pad, height: METER.h - METER.pad * 2, rx: (METER.h - METER.pad * 2) / 2 }, clip);
 
     const row = el('g', { 'data-meter': value.toFixed(1) }, g);
-    icon(row, m.icon, 110, m.y, i === 2 ? '#a488f2' : i === 1 ? '#5f8ff2' : '#5aa2e8');
-    const track = el('rect', { x: METER.x, y: m.y - METER.h / 2, width: METER.w, height: METER.h, rx: METER.h / 2, fill: 'rgba(3,12,24,0.7)', stroke: 'rgba(150,190,222,0.62)', 'stroke-width': 1, style: 'transition: stroke .15s' }, row);
+    icon(row, m.icon, 110, m.y, C.line);
+    const track = el('rect', { x: METER.x, y: m.y - METER.h / 2, width: METER.w, height: METER.h, rx: METER.h / 2, fill: tint(K.bg, 0.7), stroke: tint(K.line, 0.62), 'stroke-width': 1, style: 'transition: stroke .15s' }, row);
     const fill = el('rect', { y: m.y - METER.h / 2 + METER.pad, x: METER.x + METER.pad, height: METER.h - METER.pad * 2, rx: (METER.h - METER.pad * 2) / 2, fill: `url(#meter-${i})`, filter: 'url(#glow-text)' }, row);
     // A glint that travels along the filled part.
     const glintBox = el('g', { 'clip-path': `url(#meter-clip-${i})` }, row);
-    const glint = el('rect', { x: -8, y: -METER.h / 2, width: 16, height: METER.h, fill: 'rgba(255,255,255,0.26)' }, glintBox);
+    const glint = el('rect', { x: -8, y: -METER.h / 2, width: 16, height: METER.h, fill: tint(K.white, 0.26) }, glintBox);
     const val = text(row, 277, m.vy, written ?? `${value.toFixed(1)}%`, { size: 11.5, weight: 600, fill: m.ink, mid: true, spacing: 0.3, glow: true });
     fit(val, 28, written === undefined);
     text(row, 277, m.ly, label, { size: 5.6, fill: C.inkDim, mid: true, spacing: 0.35, opacity: 0.85 });
@@ -193,7 +194,7 @@ export function buildMeters(svg: SVGSVGElement, board: Board): Live {
   const probe = (p: { x: number; y: number } | null): Tip | null => {
     // A row answers from its icon to its caption.
     const hit = p && p.x > 98 && p.x < 318 ? rows.findIndex(({ m }) => Math.abs(p.y - (m.y - 2)) < 12) : -1;
-    rows.forEach(({ track }, i) => track.setAttribute('stroke', i === hit ? 'rgba(226,244,255,0.98)' : 'rgba(150,190,222,0.62)'));
+    rows.forEach(({ track }, i) => track.setAttribute('stroke', i === hit ? tint(K.text, 0.98) : tint(K.line, 0.62)));
     if (hit < 0) return null;
     const r = rows[hit];
     // The readout opens past the row's own reading, so it covers none of the three.
@@ -245,9 +246,9 @@ const LINE_LEFT: LineSpec = {
   ],
   labelSkew: -7,
   series: [
-    { id: 'violet', color: C.violet, dot: '#f6a6e6', trace: tr(cropL, [[248, 775], [300, 690], [370, 632], [430, 650], [490, 672], [540, 640], [590, 605], [640, 608], [700, 628], [760, 590], [825, 515]]) },
-    { id: 'blue', color: C.blue, dot: '#7fb4ff', trace: tr(cropL, [[248, 775], [290, 712], [340, 668], [390, 672], [440, 690], [490, 680], [545, 600], [600, 538], [650, 535], [700, 545], [770, 555], [832, 565]]) },
-    { id: 'teal', color: C.teal, dot: '#eafff6', trace: tr(cropL, [[248, 775], [300, 725], [350, 705], [400, 703], [450, 700], [500, 672], [560, 590], [610, 525], [650, 505], [700, 525], [740, 555], [780, 525], [818, 458]]) },
+    { id: 'violet', color: K.exposed, dot: K.exposed, trace: tr(cropL, [[248, 775], [300, 690], [370, 632], [430, 650], [490, 672], [540, 640], [590, 605], [640, 608], [700, 628], [760, 590], [825, 515]]) },
+    { id: 'blue', color: K.protected, dot: K.protected, trace: tr(cropL, [[248, 775], [290, 712], [340, 668], [390, 672], [440, 690], [490, 680], [545, 600], [600, 538], [650, 535], [700, 545], [770, 555], [832, 565]]) },
+    { id: 'teal', color: K.ready, dot: K.ready, trace: tr(cropL, [[248, 775], [300, 725], [350, 705], [400, 703], [450, 700], [500, 672], [560, 590], [610, 525], [650, 505], [700, 525], [740, 555], [780, 525], [818, 458]]) },
   ],
 };
 
@@ -273,9 +274,9 @@ const LINE_RIGHT: LineSpec = {
   ],
   labelSkew: -3.5,
   series: [
-    { id: 'violet', color: C.violet, dot: C.peach, trace: tr(cropR, [[212, 660], [270, 590], [345, 543], [400, 553], [455, 568], [500, 540], [540, 515], [580, 522], [620, 538], [680, 510], [752, 428]]) },
-    { id: 'blue', color: C.blue, dot: '#6fb6ff', trace: tr(cropR, [[212, 660], [265, 612], [330, 580], [390, 578], [440, 575], [485, 520], [530, 455], [565, 462], [600, 482], [650, 486], [700, 482], [758, 477]]) },
-    { id: 'teal', color: C.teal, dot: '#8ff4ff', trace: tr(cropR, [[212, 660], [270, 625], [330, 607], [390, 603], [440, 592], [490, 560], [545, 500], [590, 470], [630, 480], [665, 497], [700, 470], [743, 365]]) },
+    { id: 'violet', color: SERIES.first, dot: SERIES.first, trace: tr(cropR, [[212, 660], [270, 590], [345, 543], [400, 553], [455, 568], [500, 540], [540, 515], [580, 522], [620, 538], [680, 510], [752, 428]]) },
+    { id: 'blue', color: SERIES.web, dot: SERIES.web, trace: tr(cropR, [[212, 660], [265, 612], [330, 580], [390, 578], [440, 575], [485, 520], [530, 455], [565, 462], [600, 482], [650, 486], [700, 482], [758, 477]]) },
+    { id: 'teal', color: SERIES.second, dot: SERIES.second, trace: tr(cropR, [[212, 660], [270, 625], [330, 607], [390, 603], [440, 592], [490, 560], [545, 500], [590, 470], [630, 480], [665, 497], [700, 470], [743, 365]]) },
   ],
 };
 
@@ -311,22 +312,22 @@ function buildLineChart(svg: SVGSVGElement, spec: LineSpec, lb: LineBoard): Live
   const tension = lb.series ? 0.2 : 0.5;
   const defs = el('defs', {}, g);
   const hz = el('linearGradient', { id: `haze-${spec.id}`, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-  el('stop', { offset: 0, 'stop-color': '#6f8fe8', 'stop-opacity': 0.26 }, hz);
-  el('stop', { offset: 1, 'stop-color': '#6f8fe8', 'stop-opacity': 0.02 }, hz);
+  el('stop', { offset: 0, 'stop-color': K.line, 'stop-opacity': 0.26 }, hz);
+  el('stop', { offset: 1, 'stop-color': K.line, 'stop-opacity': 0.02 }, hz);
   const area = el('path', { fill: `url(#haze-${spec.id})` }, g);
 
   const lines = spec.series.map((s) => {
     const path = el('path', { 'data-series': s.id, fill: 'none', stroke: s.color, 'stroke-width': 1.35, 'stroke-linecap': 'round', filter: 'url(#glow-text)' }, g);
     const halo = el('circle', { r: 5, fill: s.dot, opacity: 0.2 }, g);
     const dot = el('circle', { r: 2.5, fill: s.dot, filter: 'url(#glow-soft)' }, g);
-    const glint = el('circle', { r: 1.5, fill: '#ffffff', opacity: 0, filter: 'url(#glow-soft)' }, g);
+    const glint = el('circle', { r: 1.5, fill: K.white, opacity: 0, filter: 'url(#glow-soft)' }, g);
     return { s, path, halo, dot, glint, len: 0 };
   });
 
   // The mark of the reading: a rule across the plot and a ring on each curve.
   const mark = el('g', { 'data-mark': `line-${spec.id}`, ...MARK }, g);
-  const rule = el('line', { stroke: '#e9f8ff', 'stroke-width': 0.9, opacity: 0.8 }, mark);
-  const rings = spec.series.map(() => el('circle', { r: 3.2, fill: 'rgba(8,24,40,0.6)', stroke: '#ffffff', 'stroke-width': 1 }, mark));
+  const rule = el('line', { stroke: C.ink, 'stroke-width': 0.9, opacity: 0.8 }, mark);
+  const rings = spec.series.map(() => el('circle', { r: 3.2, fill: tint(K.bg, 0.6), stroke: K.white, 'stroke-width': 1 }, mark));
   let shown: P[][] = [];
   /** Height of curve k at u, along straight runs between its points. */
   const read = (k: number, u: number): number => {
@@ -484,12 +485,12 @@ export function buildBarScaffolds(svg: SVGSVGElement, board: Board): void {
     el('line', { x1: 1049, y1: y, x2: 1240, y2: y + 191 * 0.07 * (k / 6), opacity: 0.22 }, ga);
     text(a, 1044, 346.6 + 15.9 * k, s, { size: 7.2, fill: C.inkDim, anchor: 'end', mid: true, skew: 1 });
   });
-  el('path', { d: 'M1047,441.5 L1234,456.5 L1241,451 L1054,436 Z', opacity: 0.4, fill: 'rgba(90,150,200,0.06)' }, ga);
+  el('path', { d: 'M1047,441.5 L1234,456.5 L1241,451 L1054,436 Z', opacity: 0.4, fill: tint(K.line, 0.06) }, ga);
   A.labels.forEach((m, i) => text(a, 1062 + 25.1 * i, 452.5 + 2 * i, m, { size: 7.2, fill: C.inkDim, anchor: 'middle', mid: true, skew: 4.5, attrs: { 'data-month': i } }));
 
   // Lower chart.
   const b = el('g', { 'data-chart': 'bars', 'data-id': 'sector' }, svg);
-  fit(text(b, 1013, 485.2, B.title, { size: 12.5, weight: 600, fill: '#c6e8f0', skew: 4.5, mid: true }), 95, false);
+  fit(text(b, 1013, 485.2, B.title, { size: 12.5, weight: 600, fill: C.ink, skew: 4.5, mid: true }), 95, false);
   if (B.notes) notes(b, 1238, 497, B.notes, 5);
   const gb = el('g', { fill: 'none', stroke: C.line, 'stroke-width': 0.7 }, b);
   const top = (x: number): number => 509 + 0.1 * (x - 1045);
@@ -504,7 +505,7 @@ export function buildBarScaffolds(svg: SVGSVGElement, board: Board): void {
     const yb = floor(x0 - 8);
     el('line', { x1: x0 + (530 - yt) * 0.133, y1: yt, x2: x0 - (yb - 530) * 0.133, y2: yb, opacity: 0.2 }, gb);
   }
-  el('path', { d: 'M1014,601 L1207,630.5 L1216,622.5 L1023,593.5 Z', opacity: 0.4, fill: 'rgba(90,150,200,0.06)' }, gb);
+  el('path', { d: 'M1014,601 L1207,630.5 L1216,622.5 L1023,593.5 Z', opacity: 0.4, fill: tint(K.line, 0.06) }, gb);
   const mb: P[] = [
     [1028, 613],
     [1058, 617.5],
@@ -524,9 +525,9 @@ export function buildTrend(svg: SVGSVGElement, board: Board): Live {
   // One point over each bar.
   const pts: P[] = measured.map((h, i) => barPoint(BARS_B, i, h));
   const d = spline(pts, 0.2);
-  el('path', { d, fill: 'none', stroke: '#8fd8ff', 'stroke-width': 2.4, opacity: 0.22, filter: 'url(#glow-soft)' }, g);
-  el('path', { 'data-trend': '', d, fill: 'none', stroke: '#dff4ff', 'stroke-width': 1.15, 'stroke-linecap': 'round' }, g);
-  const dots = pts.map((p) => el('circle', { cx: p[0], cy: p[1], r: 2.1, fill: '#ffffff', filter: 'url(#glow-text)' }, g));
+  el('path', { d, fill: 'none', stroke: K.accent, 'stroke-width': 2.4, opacity: 0.22, filter: 'url(#glow-soft)' }, g);
+  el('path', { 'data-trend': '', d, fill: 'none', stroke: K.accentText, 'stroke-width': 1.15, 'stroke-linecap': 'round' }, g);
+  const dots = pts.map((p) => el('circle', { cx: p[0], cy: p[1], r: 2.1, fill: K.white, filter: 'url(#glow-text)' }, g));
   const [lo, hi] = [1.5, 1.9];
   return {
     update: (t) => dots.forEach((dot, i) => dot.setAttribute('r', lerp(lo, hi, 0.5 + 0.5 * Math.sin(t * 2.4 + i * 1.7)).toFixed(2))),
@@ -536,7 +537,7 @@ export function buildTrend(svg: SVGSVGElement, board: Board): Live {
 /** Reading the bars: the one under the pointer is outlined (above the WebGL layer) and gives its figures. */
 export function buildBarProbe(svg: SVGSVGElement, board: Board): Live {
   const g = el('g', { 'data-mark': 'bars', ...MARK }, svg);
-  const outline = el('path', { fill: 'rgba(200,240,255,0.07)', stroke: '#e9f8ff', 'stroke-width': 0.9, 'stroke-linejoin': 'round', filter: 'url(#glow-text)' }, g);
+  const outline = el('path', { fill: tint(K.text, 0.07), stroke: C.ink, 'stroke-width': 0.9, 'stroke-linejoin': 'round', filter: 'url(#glow-text)' }, g);
   // Full scale of each chart in pixels: six steps of 16 above, five of 18 below.
   const charts = [
     { spec: BARS_A, from: board.barsA, full: 96 },

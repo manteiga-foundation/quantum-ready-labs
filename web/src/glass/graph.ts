@@ -1,6 +1,7 @@
 // The node graph of the hologram, traced from the reference: where each node sits on the stage
 // (pixels), how large it glows, its colour, and which nodes it is linked to.
 import type { P } from './types';
+import { K } from './palette';
 
 export interface NodeDef {
   id: string;
@@ -14,14 +15,14 @@ const L = 8.6;
 const M = 6.2;
 const S = 4.2;
 const T = 2.8;
-const white = '#e8f6ff';
-const ice = '#cfe6ff';
-const cyan = '#7fe9ff';
-const violet = '#b497ff';
-const rose = '#ffcdf0';
-const mint = '#8dffd9';
-const peach = '#ffc48f';
-const teal = '#62e6cf';
+const white = K.text;
+const ice = K.text;
+const cyan = K.line;
+const violet = K.lineDim;
+const rose = K.accentText;
+const mint = K.ready;
+const peach = K.accent;
+const teal = K.protected;
 
 export const NODES: NodeDef[] = [
   { id: 'A', at: [578.7, 271.3], size: L, color: ice },
@@ -44,7 +45,7 @@ export const NODES: NodeDef[] = [
   { id: 'R', at: [733.3, 416.7], size: M, color: white },
   { id: 'S', at: [797.3, 438.7], size: M, color: white },
   { id: 'T', at: [671.3, 444.7], size: M, color: white },
-  { id: 'U', at: [788.7, 494.7], size: L, color: '#d9a8ff' },
+  { id: 'U', at: [788.7, 494.7], size: L, color: violet },
   { id: 'V', at: [566.7, 515.3], size: S, color: ice },
   { id: 'W', at: [493.3, 463.3], size: S, color: teal },
   { id: 'X', at: [928, 350], size: S, color: cyan },

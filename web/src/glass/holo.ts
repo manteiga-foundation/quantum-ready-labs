@@ -16,6 +16,7 @@ import type { Board } from './board';
 import { BARS_A, BARS_B } from './charts';
 import { CX, CY, FLAGS, H, W, clamp, rng } from './geom';
 import { EDGES, NODES, type NodeDef } from './graph';
+import { K, UNLIT, glsl } from './palette';
 
 const rad = THREE.MathUtils.degToRad;
 const FOV = 30;
@@ -103,9 +104,10 @@ uniform float uTime;
 varying vec3 vP;
 varying float vH;
 void main() {
-  vec3 violet = vec3(0.52, 0.30, 1.0);
-  vec3 cyan = vec3(0.13, 0.62, 1.0);
-  vec3 teal = vec3(0.10, 0.95, 0.60);
+  // The site's palette (palette.ts), lifted into light: its base where the reference had violet, its line colour where it had cyan, its accent where it had green.
+  vec3 violet = ${glsl(K.base, 1.5)};
+  vec3 cyan = ${glsl(K.line, 1.05)};
+  vec3 teal = ${glsl(K.accent, 0.95)};
   // Violet toward the left tip and along the near right flank, cyan through the middle and on
   // the crests, a pool of green in the near centre.
   float left = smoothstep(-70.0, -215.0, vP.x);
@@ -193,7 +195,7 @@ void main() {
   float d = length(max(q, 0.0));
   float outside = step(0.0, max(q.x, q.y));
   float k = (exp(-d * d / 26.0) * 0.12 + exp(-d / 7.0) * 0.035) * outside;
-  vec3 c = mix(vec3(0.42, 0.26, 0.9), vec3(0.2, 0.8, 0.95), smoothstep(0.25, 0.8, vUv.y));
+  vec3 c = mix(${glsl(K.base, 1.4)}, ${glsl(K.line, 1.1)}, smoothstep(0.25, 0.8, vUv.y));
   gl_FragColor = vec4(c * k * uGain, 1.0);
 }`;
 
@@ -203,7 +205,7 @@ varying float vY;
 varying vec3 vN;
 void main() {
   float a = vN.y > 0.5 ? 0.2 : (vN.z > 0.5 ? 0.1 : (vN.x > 0.5 ? 0.05 : 0.0));
-  gl_FragColor = vec4(vec3(0.25, 0.62, 0.9) * a * (0.75 + 0.5 * vY) * uGain, 1.0);
+  gl_FragColor = vec4(${glsl(K.line)} * a * (0.75 + 0.5 * vY) * uGain, 1.0);
 }`;
 
 // Bloom's widest mips leave a faint veil over the whole target; on a screen-blended canvas that
@@ -237,7 +239,7 @@ const MAX_ZOOM = 4;
 
 export function buildHolo(canvas: HTMLCanvasElement): Holo {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
-  renderer.setClearColor(0x000000, 1);
+  renderer.setClearColor(0, 1);
 
   const cam = new THREE.PerspectiveCamera(FOV, W / H, 50, 6000);
   cam.position.set(0, DIST * Math.sin(ELEV), DIST * Math.cos(ELEV));
@@ -353,7 +355,7 @@ export function buildHolo(canvas: HTMLCanvasElement): Holo {
   const edgeGeo = new LineSegmentsGeometry();
   edgeGeo.setPositions(new Float32Array(edgePairs.length * 6));
   const edgeBase = new Float32Array(edgePairs.length * 6);
-  const pale = new THREE.Color('#dff4ff');
+  const pale = new THREE.Color(K.text);
   /** Colours the nodes, and each link from the colour of one end to the colour of the other. */
   const paint = (colorOf: (n: NodeDef) => string): void => {
     nodes.forEach((n, i) => {
@@ -389,7 +391,7 @@ export function buildHolo(canvas: HTMLCanvasElement): Holo {
   // ---- dust
   const DUST = 280;
   const dust = points(DUST, 0.85);
-  const tints = ['#58d8ff', '#58d8ff', '#9a7dff', '#52f0c0', '#bfe8ff', '#ffb070'];
+  const tints = [K.line, K.line, K.lineDim, K.accent, K.text, K.accent];
   for (let i = 0; i < DUST; i++) {
     dust.geo.attributes.position.setXYZ(i, (r() - 0.5) * 600, -150 + r() * 330, (r() - 0.5) * 480);
     col.set(tints[Math.floor(r() * tints.length)]).multiplyScalar(0.4 + r() * 0.45);
@@ -442,11 +444,11 @@ export function buildHolo(canvas: HTMLCanvasElement): Holo {
     rig.add(frame);
     orbits.push({ spin: line, axis: n, rate: o.rate });
   };
-  orbit({ cx: 665, cy: 376, a: 258, b: 80, tilt: 21, arc: [0, 360], color: '#bfe6ff', power: 0.55, width: 0.95, rate: 0.03 });
-  orbit({ cx: 612, cy: 420, a: 212, b: 80, tilt: 6, arc: [150, 345], color: '#8fc8f0', power: 0.22, width: 0.75, rate: -0.02 });
-  orbit({ cx: 700, cy: 386, a: 232, b: 68, tilt: 8, arc: [-75, 125], color: '#7fb8e6', power: 0.22, width: 0.8, rate: 0.016 });
-  orbit({ cx: 813, cy: 406, a: 92, b: 56, tilt: 75, arc: [105, 368], color: '#b890ff', power: 0.5, width: 0.95, rate: -0.02 });
-  orbit({ cx: 585, cy: 464, a: 96, b: 52, tilt: 10, arc: [165, 352], color: '#8fe0ff', power: 0.36, width: 0.85, rate: 0.024 });
+  orbit({ cx: 665, cy: 376, a: 258, b: 80, tilt: 21, arc: [0, 360], color: K.text, power: 0.55, width: 0.95, rate: 0.03 });
+  orbit({ cx: 612, cy: 420, a: 212, b: 80, tilt: 6, arc: [150, 345], color: K.line, power: 0.22, width: 0.75, rate: -0.02 });
+  orbit({ cx: 700, cy: 386, a: 232, b: 68, tilt: 8, arc: [-75, 125], color: K.line, power: 0.22, width: 0.8, rate: 0.016 });
+  orbit({ cx: 813, cy: 406, a: 92, b: 56, tilt: 75, arc: [105, 368], color: K.accent, power: 0.5, width: 0.95, rate: -0.02 });
+  orbit({ cx: 585, cy: 464, a: 96, b: 52, tilt: 10, arc: [165, 352], color: K.line, power: 0.36, width: 0.85, rate: 0.024 });
 
   // ---- bar charts (orthographic, stage pixels, y up)
   const ortho = new THREE.OrthographicCamera(0, W, 0, -H, -500, 500);
@@ -454,15 +456,15 @@ export function buildHolo(canvas: HTMLCanvasElement): Holo {
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, -0.5);
   const boxEdges = new THREE.EdgesGeometry(box);
   const liquidU = {
-    uBottom: { value: new THREE.Color('#9560d0') },
-    uMid: { value: new THREE.Color('#4d70c8') },
-    uTop: { value: new THREE.Color('#62dcd8') },
+    uBottom: { value: new THREE.Color(K.base) },
+    uMid: { value: new THREE.Color(K.lineDim) },
+    uTop: { value: new THREE.Color(K.line) },
     uGain: gain(),
   };
   const liquidMat = new THREE.ShaderMaterial({ uniforms: liquidU, vertexShader: BAR_VERT, fragmentShader: LIQUID_FRAG });
   const glassMat = new THREE.ShaderMaterial({ uniforms: { uGain: gain() }, vertexShader: BAR_VERT, fragmentShader: GLASS_FRAG, ...additive });
-  const rimMat = new THREE.LineBasicMaterial({ color: new THREE.Color('#7fc4e6'), ...additive, opacity: 0.5 });
-  const surfMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#9ff5f5'), ...additive, opacity: 0.25 });
+  const rimMat = new THREE.LineBasicMaterial({ color: new THREE.Color(K.line), ...additive, opacity: 0.5 });
+  const surfMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(K.accent), ...additive, opacity: 0.25 });
   const barOpacity = [rimMat, surfMat].map((m) => ({ m, base: m.opacity }));
   const DEPTH = 10;
   const AURA = 13;
@@ -684,7 +686,7 @@ export function buildHolo(canvas: HTMLCanvasElement): Holo {
         b.level = from.level?.[b.i] ?? spec.level[b.i];
       }
       // On a data board a node without a subject stays on the glass, small and unlit.
-      paint((n) => (board.nodes ? (board.nodes[n.id]?.color ?? '#40536a') : n.color));
+      paint((n) => (board.nodes ? (board.nodes[n.id]?.color ?? UNLIT) : n.color));
       nodes.forEach((n, i) => {
         sizes[i] = board.nodes ? (board.nodes[n.def.id]?.size ?? (board.nodes[n.def.id] ? n.def.size : 2.4)) : n.def.size;
         nodePts.geo.attributes.aSize.setX(i, sizes[i]);

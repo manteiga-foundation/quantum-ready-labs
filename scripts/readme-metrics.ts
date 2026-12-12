@@ -23,10 +23,10 @@ const save = async (name: string): Promise<void> => {
 // 1. The glass, the head of the view.
 await save('metrics-glass');
 
-// 2. A click on a host (the largest node: exposed, scanned that day) opens what its latest scan found.
-const nodes = (await page.evaluate('window.__glass.nodes()')) as { x: number; y: number; r: number }[];
-const largest = [...nodes].sort((a, b) => b.r - a.r)[0];
-await page.mouse.click(largest.x, largest.y);
+// 2. A click on a host (an exposed one, scanned that day) opens what its latest scan found.
+const nodes = (await page.evaluate('window.__glass.nodes()')) as { x: number; y: number; host: string | null }[];
+const exposed = nodes.find((n) => n.host === 'HOST-05.EXAMPLE')!;
+await page.mouse.click(exposed.x, exposed.y);
 await page.waitForTimeout(500);
 await save('metrics-host');
 await page.keyboard.press('Escape');

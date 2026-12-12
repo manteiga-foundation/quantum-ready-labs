@@ -2,7 +2,7 @@
 // with the rest of the metrics). Types and one constant only: the Worker and the tests import this
 // file, so nothing here may touch the DOM.
 
-/** The hologram has this many nodes, so the edge returns this many hosts (tests pin it to the graph). */
+/** The hologram has this many nodes, so the edge returns this many hosts of each stage (tests pin it to the graph). */
 export const SEATS = 35;
 
 export type CheckId = 'tls13' | 'hybrid' | 'noRsa' | 'trusted' | 'shortCert' | 'ecdsa' | 'h2' | 'noTls12';
@@ -68,6 +68,6 @@ export interface GlassData {
   weeks: { end: string; scans: number; hosts: number; downloads: number; ready: number; protected: number; atRisk: number; exposed: number }[];
   /** Scans by stage before the first of those weeks. */
   before: { ready: number; protected: number; atRisk: number; exposed: number };
-  /** Hosts tested through the public scanner, most scanned first, no more than SEATS. */
+  /** Hosts tested through the public scanner, latest scan first: of each stage its latest, no more than SEATS. */
   hosts: GlassHost[];
 }

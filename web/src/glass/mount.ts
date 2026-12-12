@@ -2,13 +2,10 @@
 // A three.js hologram (terrain, hosts as nodes, glass bar charts) between two SVG layers (the curved
 // glass and its flat instruments below, annotations above), drawn in a fixed stage that is scaled
 // into the element it is given. This module is loaded only when the view asks for it: three.js and
-// the instrument's typeface stay out of every public page.
-import '@fontsource/rajdhani/latin-400.css';
-import '@fontsource/rajdhani/latin-500.css';
-import '@fontsource/rajdhani/latin-600.css';
+// its code stay out of every public page. Its type is the site's.
 import './glass.css';
 import type { Board } from './board';
-import { buildCallouts, buildReadout, type Callouts, type Readout } from './callouts';
+import { buildCallouts, buildKey, buildMarks, buildReadout, type Callouts, type Key, type Marks, type Readout } from './callouts';
 import { buildBarProbe, buildBarScaffolds, buildLineCharts, buildMeters, buildRadar, buildTrend, type Live, type Tip } from './charts';
 import type { GlassData } from './data';
 import { buildFrame } from './frame';
@@ -18,8 +15,8 @@ import { buildPanel, buildZoomControl, type Panel, type ZoomControl } from './le
 import { toBoard } from './model';
 
 export interface Glass {
-  /** New figures: the instruments are redrawn in place; the hologram keeps running, a panel left open stays open. */
-  update(data: GlassData): void;
+  /** New figures: the instruments are redrawn in place; the hologram keeps running, a panel left open stays open. `since` as in mountGlass; left out, it stays what it was. */
+  update(data: GlassData, since?: number | null): void;
   /** Stop, give the GPU back, let go of every listener, and leave the host as it was found. */
   destroy(): void;
 }
@@ -28,8 +25,8 @@ export interface Glass {
 interface Hook {
   ready: boolean;
   frames(): number;
-  /** The nodes of the hologram in page coordinates; `r` is the diameter of the core in stage pixels. */
-  nodes(): { id: string; x: number; y: number; r: number }[];
+  /** The nodes of the hologram in page coordinates; `r` is the diameter of the core in stage pixels, `host` who sits there, `fresh` whether it carries the mark of the new. */
+  nodes(): { id: string; x: number; y: number; r: number; host: string | null; fresh: boolean }[];
   view(): { z: number; x: number; y: number };
   setGl(on: boolean): void;
   update(data: GlassData): void;
@@ -40,13 +37,17 @@ declare global {
   }
 }
 
-/** Draws the glass into `host` (which gives it its size) and keeps it running. Rejects where WebGL is not to be had. */
-export async function mountGlass(host: HTMLElement, data: GlassData): Promise<Glass> {
+/**
+ * Draws the glass into `host` (which gives it its size) and keeps it running. `since` is when the
+ * figures of the reader's last visit were counted (since.ts): hosts scanned after it carry the mark
+ * of the new; null, the last 24 hours count. Rejects where WebGL is not to be had.
+ */
+export async function mountGlass(host: HTMLElement, data: GlassData, since: number | null = null): Promise<Glass> {
   // Type is measured while the instruments are built, so the faces come first.
-  await Promise.all([400, 500, 600].map((w) => document.fonts.load(`${w} 12px Rajdhani`))).catch(() => []);
+  await Promise.all([400, 600].map((w) => document.fonts.load(`${w} 12px 'Titillium Web'`))).catch(() => []);
 
   const stage = document.createElement('div');
-  stage.className = 'glass-stage';
+  stage.className = FLAGS.still ? 'glass-stage still' : 'glass-stage';
   const layer = (): SVGSVGElement => el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H }, stage) as SVGSVGElement;
   const room = document.createElement('div');
   room.className = 'glass-room';
@@ -62,6 +63,10 @@ export async function mountGlass(host: HTMLElement, data: GlassData): Promise<Gl
   let board: Board;
   let live: Live[] = [];
   let callouts: Callouts;
+  let key: Key;
+  let marks: Marks;
+  /** The entry of the key that was picked: its hosts alone are on the nodes. */
+  let show: string | null = null;
   let readout: Readout;
   let zoomUi: ZoomControl;
   let panel: Panel;
@@ -87,6 +92,8 @@ export async function mountGlass(host: HTMLElement, data: GlassData): Promise<Gl
     live.push(buildTrend(front, board), buildBarProbe(front, board));
     reading = null;
     callouts = buildCallouts(front, board);
+    marks = buildMarks(front, board);
+    key = buildKey(front, board);
     zoomUi = buildZoomControl(front);
     // Rebuilt closed; a node that was open is opened again on the next frame, with the new figures.
     panel = buildPanel(front);
@@ -94,7 +101,7 @@ export async function mountGlass(host: HTMLElement, data: GlassData): Promise<Gl
     readout = buildReadout(front);
     holo.apply(board);
   }
-  draw(toBoard(data));
+  draw(toBoard(data, { since, show }));
   if (FLAGS.intro) {
     for (const svg of [back, front]) Array.from(svg.children).forEach((g, i) => (g as SVGElement).style.setProperty('--i', String(i)));
     stage.classList.add('boot');
@@ -122,6 +129,15 @@ export async function mountGlass(host: HTMLElement, data: GlassData): Promise<Gl
     let tip: Tip | null = null;
     for (const l of live) tip = l.probe?.(p) ?? tip;
     return tip;
+  }
+
+  /** A click on an entry of the key seats its hosts alone; on the one already picked, the latest of every stage again. */
+  function pick(id: string | null): void {
+    show = id === show ? null : id;
+    pinned = null;
+    hover = null;
+    stage.classList.remove('boot');
+    draw(toBoard(data, { since, show }));
   }
 
   function stagePoint(e: MouseEvent): { x: number; y: number } {
@@ -167,7 +183,7 @@ export async function mountGlass(host: HTMLElement, data: GlassData): Promise<Gl
         }
       }
       holo.pointer({ x: clamp((p.x - CX) / CX, -1, 1), y: clamp((p.y - CY) / CY, -1, 1) });
-      const onUi = panel.contains(e.target) || !!zoomUi.action(e.target);
+      const onUi = panel.contains(e.target) || !!zoomUi.action(e.target) || !!key.at(e.target);
       hover = onUi ? null : (nodeUnder(p) ?? callouts.nodeAt(e.target));
       reading = probe(hover || onUi ? null : p);
     },
@@ -187,6 +203,8 @@ export async function mountGlass(host: HTMLElement, data: GlassData): Promise<Gl
     'pointerdown',
     (e) => {
       if (e.button !== 0) return;
+      const entry = key.at(e.target);
+      if (entry) return pick(entry);
       const act = zoomUi.action(e.target);
       if (act === 'reset') return holo.zoomReset();
       if (act) return holo.zoomBy(act === 'in' ? 1.6 : 1 / 1.6, { x: CX, y: CY });
@@ -234,12 +252,26 @@ export async function mountGlass(host: HTMLElement, data: GlassData): Promise<Gl
     },
     { signal },
   );
+  // The key by keyboard: Enter or the space bar on an entry is a click on it.
+  stage.addEventListener(
+    'keydown',
+    (e) => {
+      const entry = key.at(e.target);
+      if (!entry || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      pick(entry);
+      key.focus(entry);
+    },
+    { signal },
+  );
+  // Esc steps back out: the open panel, then the zoom, then the stage picked in the key.
   window.addEventListener(
     'keydown',
     (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (pinned) pinned = null;
-      else holo.zoomReset();
+      else if (holo.zoom() > 1) holo.zoomReset();
+      else if (show) pick(null);
     },
     { signal },
   );
@@ -288,6 +320,8 @@ export async function mountGlass(host: HTMLElement, data: GlassData): Promise<Gl
     for (const l of live) l.update(now);
     holo.update(now, intro * intro * (3 - 2 * intro));
     callouts.update(holo.nodeScreen);
+    const zoomed = holo.zoom() > 1;
+    marks.update(holo.nodeScreen, (p) => !zoomed || holo.inLens(p));
     interact();
     frames++;
   }
@@ -301,9 +335,11 @@ export async function mountGlass(host: HTMLElement, data: GlassData): Promise<Gl
   seen.observe(host);
   run(true);
 
-  const update = (next: GlassData): void => {
+  const update = (next: GlassData, at?: number | null): void => {
+    data = next;
+    if (at !== undefined) since = at;
     stage.classList.remove('boot');
-    draw(toBoard(next));
+    draw(toBoard(data, { since, show }));
   };
 
   if (import.meta.env.DEV) {
@@ -312,7 +348,7 @@ export async function mountGlass(host: HTMLElement, data: GlassData): Promise<Gl
       frames: () => frames,
       nodes: () => {
         const b = stage.getBoundingClientRect();
-        return holo.nodesScreen().map((n) => ({ id: n.id, x: b.left + n.x * scale, y: b.top + n.y * scale, r: n.r }));
+        return holo.nodesScreen().map((n) => ({ id: n.id, x: b.left + n.x * scale, y: b.top + n.y * scale, r: n.r, host: board.nodes?.[n.id]?.title ?? null, fresh: !!board.nodes?.[n.id]?.fresh }));
       },
       view: holo.view,
       setGl: (on) => (canvas.style.visibility = on ? 'visible' : 'hidden'),

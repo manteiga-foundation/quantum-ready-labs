@@ -101,8 +101,10 @@ const STAGE_SUMS = "SUM(stage = 'ready') AS ready, SUM(stage = 'protected') AS p
 const HOST_SCANS = (pick: string): string => `(SELECT ${pick} FROM scans c WHERE c.host = s.host AND c.port = s.port AND c.client = 'web')`;
 
 // One row per host: its latest fresh result and what that scan found, with the count and the
-// first and last moments of every scan of it (cached answers included).
-const HOSTS_SQL = `SELECT s.id, s.host, s.port, s.address, s.ms, s.stage, s.score,
+// first and last moments of every scan of it (cached answers included). Latest scan first, and of
+// each stage no more hosts than the hologram has nodes: the latest of all are then among them,
+// and a stage picked in the key can fill the glass with its own.
+const HOSTS_SQL = `WITH h AS (SELECT s.id, s.host, s.port, s.address, s.ms, s.stage, s.score,
     ${HOST_SCANS('COUNT(*)')} AS scans, ${HOST_SCANS('MIN(c.created_at)')} AS firstAt, ${HOST_SCANS('MAX(c.created_at)')} AS lastAt,
     ${finding('tls13', 's.')} AS tls13, ${finding('tls12', 's.')} AS tls12, ${finding('rsaKeyTransport', 's.')} AS rsa, ${finding('trusted', 's.')} AS trusted,
     ${HYBRID.map((g, i) => `${finding(`groups.${g}`, 's.')} AS g${i}`).join(', ')},
@@ -111,8 +113,9 @@ const HOSTS_SQL = `SELECT s.id, s.host, s.port, s.address, s.ms, s.stage, s.scor
     ${finding('chain[0].notBefore', 's.')} AS notBefore, ${finding('chain[0].notAfter', 's.')} AS notAfter,
     json_extract(s.result, '$.assessment.verdict') AS verdict, json_extract(s.result, '$.assessment.nextStep.title') AS nextStep
   FROM scans s WHERE s.cache_hit = 0 AND s.client = 'web'
-    AND s.created_at = (SELECT MAX(created_at) FROM scans m WHERE m.host = s.host AND m.port = s.port AND m.cache_hit = 0 AND m.client = 'web')
-  ORDER BY scans DESC, lastAt DESC LIMIT ${SEATS}`;
+    AND s.created_at = (SELECT MAX(created_at) FROM scans m WHERE m.host = s.host AND m.port = s.port AND m.cache_hit = 0 AND m.client = 'web')),
+  placed AS (SELECT h.*, ROW_NUMBER() OVER (PARTITION BY stage ORDER BY lastAt DESC, host) AS place FROM h)
+  SELECT * FROM placed WHERE place <= ${SEATS} ORDER BY lastAt DESC, host`;
 
 const num = (v: number | string | null | undefined): number => Number(v ?? 0);
 const str = (v: number | string | null | undefined): string | null => (v === null || v === undefined || v === '' ? null : String(v));

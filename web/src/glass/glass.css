@@ -1,6 +1,6 @@
-/* The glass: an instrument with its own type and its own palette, drawn in a stage of 1344 x 756
-   pixels that mount.ts scales into the band the page gives it (.glass, in theme.css). The colours
-   here and in geom.ts are the instrument's and are used nowhere else on the site. */
+/* The glass: an instrument drawn in a stage of 1344 x 756 pixels that mount.ts scales into the
+   band the page gives it (.glass, in theme.css). It wears the site's palette and type: tokens
+   here, and the same tokens resolved in palette.ts for what WebGL and SVG attributes draw. */
 .glass-stage {
   position: absolute;
   left: 0;
@@ -8,7 +8,7 @@
   width: 1344px;
   height: 756px;
   transform-origin: 0 0;
-  font-family: 'Rajdhani', system-ui, sans-serif;
+  font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
   touch-action: pan-y;
 }
@@ -28,7 +28,16 @@
   top: -1000px;
   width: 3344px;
   height: 2756px;
-  background: radial-gradient(ellipse 1000px 720px at 50% 50%, #1b3852 0%, #162f45 20%, #0d1f31 40%, #091625 58%, #07101b 80%, #060c16 100%);
+  /* The site's night: the base colour gathered behind the hologram, the page's own ground at the edges. */
+  background: radial-gradient(
+    ellipse 1000px 720px at 50% 50%,
+    color-mix(in oklab, var(--base) 46%, var(--bg)) 0%,
+    color-mix(in oklab, var(--base) 34%, var(--bg)) 20%,
+    color-mix(in oklab, var(--base) 20%, var(--bg)) 40%,
+    color-mix(in oklab, var(--base) 10%, var(--bg)) 58%,
+    color-mix(in oklab, var(--base) 4%, var(--bg)) 80%,
+    var(--bg) 100%
+  );
 }
 
 .glass-stage svg {
@@ -36,7 +45,7 @@
 }
 
 .glass-stage svg text {
-  font-family: 'Rajdhani', system-ui, sans-serif;
+  font-family: var(--font-ui);
   user-select: none;
 }
 
@@ -89,4 +98,23 @@
 .glass-stage.boot svg > g[data-part='zoom'],
 .glass-stage.boot svg > g[data-part='panel'] {
   animation: none;
+}
+
+/* The mark of the new breathes, so the eye finds it first; still where the glass is still. */
+@keyframes glass-new {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
+.glass-stage:not(.still) .glass-new {
+  animation: glass-new 1.6s ease-in-out infinite alternate;
+}
+
+.glass-stage [data-key]:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 1px;
 }

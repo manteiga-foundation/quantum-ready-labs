@@ -2,6 +2,7 @@
 // on a node brings up with everything known about its subject.
 import type { Dossier } from './board';
 import { C, CX, CY, el, fit, text, wrap } from './geom';
+import { K, tint } from './palette';
 
 // ------------------------------------------------------------------------------ zoom control
 
@@ -20,7 +21,7 @@ export function buildZoomControl(svg: SVGSVGElement): ZoomControl {
   const button = (action: ZoomAction, x: number, w: number, label: string, hint: string): SVGTextElement => {
     const b = el('g', { 'data-zoom': action, style: 'cursor: pointer' }, g);
     el('title', {}, b).textContent = hint;
-    el('rect', { x, y: y - 6, width: w, height: 12, fill: 'rgba(8,24,40,0.6)', stroke: C.line, 'stroke-width': 0.7, opacity: 0.85 }, b);
+    el('rect', { x, y: y - 6, width: w, height: 12, fill: tint(K.bg, 0.6), stroke: C.line, 'stroke-width': 0.7, opacity: 0.85 }, b);
     return text(b, x + w / 2, y + 0.3, label, { size: 8, weight: 600, fill: C.ink, anchor: 'middle', mid: true, spacing: 0.3 });
   };
   button('out', CX - 34, 15, '−', 'Zoom out');
@@ -63,8 +64,8 @@ const PANEL = { w: 222, pad: 11, left: 400, right: 722, row: 9.2 };
 export function buildPanel(svg: SVGSVGElement): Panel {
   const g = el('g', { 'data-part': 'panel', opacity: 0, style: 'transition: opacity .2s; pointer-events: none' }, svg);
   const lead = el('g', { style: 'pointer-events: none' }, g);
-  const leader = el('line', { stroke: '#dff6ff', 'stroke-width': 0.8, opacity: 0.8 }, lead);
-  const ring = el('circle', { r: 10, fill: 'none', stroke: '#dff6ff', 'stroke-width': 0.9, 'stroke-dasharray': '3.2 2.4' }, lead);
+  const leader = el('line', { stroke: C.ink, 'stroke-width': 0.8, opacity: 0.8 }, lead);
+  const ring = el('circle', { r: 10, fill: 'none', stroke: C.ink, 'stroke-width': 0.9, 'stroke-dasharray': '3.2 2.4' }, lead);
   const body = el('g', {}, g);
   let anchor = { x: 0, y: 0 };
 
@@ -74,12 +75,12 @@ export function buildPanel(svg: SVGSVGElement): Panel {
       const { w, pad } = PANEL;
       const x = side === 'left' ? PANEL.left : PANEL.right;
       const inner = w - pad * 2;
-      const plate = el('path', { fill: 'rgba(5,17,31,0.95)', stroke: C.line, 'stroke-width': 0.8 }, body);
+      const plate = el('path', { fill: tint(K.bgRaised, 0.95), stroke: C.line, 'stroke-width': 0.8 }, body);
       const band = el('path', { fill: d.color, opacity: 0.9 }, body);
       // Everything is set from the top down at y = 0 and the panel is then centred on the lens.
       const rows = el('g', {}, body);
       let y = 17;
-      fit(text(rows, x + pad, y, d.title, { size: 11.5, weight: 600, fill: C.cyan, spacing: 0.6, attrs: { 'data-panel': 'title' } }), inner - 14, false);
+      fit(text(rows, x + pad, y, d.title, { size: 11.5, weight: 600, fill: C.accent, spacing: 0.6, attrs: { 'data-panel': 'title' } }), inner - 14, false);
       const shut = el('g', { 'data-panel-close': '', style: 'cursor: pointer' }, rows);
       el('title', {}, shut).textContent = 'Close (or click the glass, or Esc)';
       el('rect', { x: x + w - pad - 9, y: y - 9, width: 11, height: 11, fill: 'transparent' }, shut);
@@ -109,14 +110,14 @@ export function buildPanel(svg: SVGSVGElement): Panel {
         y += 9.5;
         text(rows, x + pad, y, 'NEXT STEP', { size: 6.6, fill: C.inkDim, spacing: 0.4, attrs: { 'data-panel': 'key' } });
         y += 8.6;
-        y += (wrap(rows, x + pad, y, d.next, inner, 8.2, { size: 7.4, weight: 600, fill: C.peach, spacing: 0.2, attrs: { 'data-panel': 'next' } }) - 1) * 8.2 + 6;
+        y += (wrap(rows, x + pad, y, d.next, inner, 8.2, { size: 7.4, weight: 600, fill: C.accent, spacing: 0.2, attrs: { 'data-panel': 'next' } }) - 1) * 8.2 + 6;
       }
       let lx = x + pad;
       y += 3;
       for (const link of d.links) {
         const a = el('a', { href: link.href, target: '_blank', rel: 'noopener', 'data-panel-link': '', style: 'cursor: pointer' }, rows);
-        const box = el('rect', { x: lx, y, height: 12, fill: 'rgba(127,231,245,0.1)', stroke: C.cyan, 'stroke-width': 0.7, opacity: 0.9 }, a);
-        const t = text(a, lx + 7, y + 6.3, `${link.label} ↗`, { size: 6.8, weight: 600, fill: C.cyan, mid: true, spacing: 0.5 });
+        const box = el('rect', { x: lx, y, height: 12, fill: tint(K.accent, 0.1), stroke: C.accent, 'stroke-width': 0.7, opacity: 0.9 }, a);
+        const t = text(a, lx + 7, y + 6.3, `${link.label} ↗`, { size: 6.8, weight: 600, fill: C.accent, mid: true, spacing: 0.5 });
         const bw = t.getComputedTextLength() + 14;
         box.setAttribute('width', bw.toFixed(1));
         lx += bw + 6;
